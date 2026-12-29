@@ -213,3 +213,5 @@ Preserved r6, existing releases, device databases and paper templates. Added exp
 合入 UI r7 和 Android 0.1.8-preview。保留原有离线应用标识与无联网权限设计，新增独立的 Connect 客户端及按需部署的病区服务。择一下载 Android 安装包。既有版本和 V007 原件保留。正式医嘱、机构身份接入、真机与临床应用均不在本次验证范围内。
 
 The combined source now includes Connect. The release uses a single checksum list for both APKs, Windows, the static PWA and the combined source. [Scope, downloads and verification](../docs/RELEASE-v0.6.17-preview.3.md).
+
+A Windows hosted run could not bind a contiguous block of loopback test ports. A simulated reservation reproduced the failure. The test helper now spreads the same 32 attempts over the existing range. The application port and permissions are unchanged.

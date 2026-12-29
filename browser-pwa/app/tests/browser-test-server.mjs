@@ -6,7 +6,10 @@ import {randomInt} from 'node:crypto';
 // https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/base/port_util.cc
 function* candidates() {
   const first = randomInt(0, 16384);
-  for (let n = 0; n < 32; n++) yield 49152 + (first + n) % 16384;
+  // On Windows a single reservation may cover dozens of consecutive ports.
+  // Visit all 32 bands of 512 once, alternating distant bands first.
+  const stride = 17 * 512;
+  for (let n = 0; n < 32; n++) yield 49152 + (first + n * stride) % 16384;
 }
 
 function bind(server, port) {

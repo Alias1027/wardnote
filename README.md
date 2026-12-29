@@ -113,7 +113,7 @@ WardNote 是一款便携式临床记录与工作备忘工具，旨在为初诊�
 
 [主项目托管检查](https://github.com/Alias1027/wardnote/actions/workflows/main-project-ci.yml) · [Android 托管检查](https://github.com/Alias1027/wardnote/actions/workflows/android-ci.yml)
 
-本机合成验证覆盖主程序 254 项通过、1 项平台跳过，浏览器 26 组共 373 个检查点、Android 宿主 20 项及 Connect 策略 43 项。模拟升级保留了 1,221 条记录及录音。Android 托管构建面向 Offline，Connect 在本机单独检查。真机、院内网络、母语及临床适用性待验证。[本版说明](docs/RELEASE-v0.6.17-preview.3.md)
+本机合成验证覆盖主程序 255 项通过、1 项平台跳过，浏览器 26 组共 373 个检查点、Android 宿主 20 项及 Connect 策略 43 项。模拟升级保留了 1,221 条记录及录音。Android 托管构建面向 Offline，Connect 在本机单独检查。真机、院内网络、母语及临床适用性待验证。[本版说明](docs/RELEASE-v0.6.17-preview.3.md)
 
 2026-10-24 整合时在 `.gitattributes` 增加字节保留规则，并修正账号模式切换测试等待表单重绘的时序，相应更新内部清单；180 个原文件及全部运行代码保持原字节，原始三个下载包完全保留。2026-10-25 的 UI r2 仅更新简介／帮助文案及对应资源、缓存和测试清单；不更改记录格式或账号加密。
 
@@ -238,7 +238,7 @@ Feedback and support: [junhuiliu1025@gmail.com](mailto:junhuiliu1025@gmail.com)
 
 [Main-project hosted checks](https://github.com/Alias1027/wardnote/actions/workflows/main-project-ci.yml) · [Android hosted checks](https://github.com/Alias1027/wardnote/actions/workflows/android-ci.yml)
 
-Local synthetic checks covered 254 core tests (one platform skip), 373 browser checkpoints across 26 suites, 20 Android host tests and 43 Connect policy cases. A simulated upgrade preserved 1,221 records and the audio sample. The Android workflow builds Offline. Connect was checked separately on the development host. Device, network, clinical and native-language evaluation remain pending. [Release notes](docs/RELEASE-v0.6.17-preview.3.md)
+Local synthetic checks covered 255 core tests (one platform skip), 373 browser checkpoints across 26 suites, 20 Android host tests and 43 Connect policy cases. A simulated upgrade preserved 1,221 records and the audio sample. The Android workflow builds Offline. Connect was checked separately on the development host. Device, network, clinical and native-language evaluation remain pending. [Release notes](docs/RELEASE-v0.6.17-preview.3.md)
 
 The 2026-10-24 integration adjusted `.gitattributes` for exact checkout bytes and made the account-mode browser test wait for form replacement, updating its manifest; 180 original files and all runtime code remain byte-identical. All three original download archives are unchanged. The 2026-10-25 UI r2 update changes introduction/help copy and associated resources, cache and test manifests without changing record formats or account encryption.
 

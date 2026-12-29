@@ -17,7 +17,7 @@ test('browser fixtures never bind a restricted port and keep the selected socket
   const bound = [], original = server.listen;
   server.listen = function(...args) { bound.push(args[0]); return original.apply(this, args); };
   try {
-    await listenForBrowser(server, {ports: [4045, 6000, 10080, ...Array.from({length: 29}, (_, n) => 52000 + n)]});
+    await listenForBrowser(server, {ports: [4045, 6000, 10080, ...Array.from({length: 29}, (_, n) => 49152 + n * 512)]});
     assert.ok(bound.length > 0);
     assert.ok(bound.every(port => port >= 49152 && port <= 65535));
     assert.equal(server.address().address, '127.0.0.1');
@@ -31,7 +31,7 @@ test('browser fixture bind conflicts preserve the existing server and use anothe
   try {
     await listenForBrowser(owner);
     const busy = owner.address().port;
-    await listenForBrowser(next, {ports: [busy, ...Array.from({length: 31}, (_, n) => 53000 + n)]});
+    await listenForBrowser(next, {ports: [busy, ...Array.from({length: 31}, (_, n) => 49663 + n * 512)]});
     assert.notEqual(next.address().port, busy);
     assert.equal(await request(owner), 'existing');
     assert.equal(await request(next), 'next');
@@ -85,4 +85,22 @@ test('an unusable port list fails without starting a fixture', async () => {
     assert.equal(server.listening, false);
     await assert.rejects(listenForBrowser(server, {maxAttempts: 0}), /Invalid/);
   } finally { await close(server); }
+});
+
+test('a contiguous reservation does not consume all browser fixture attempts', async () => {
+  const fixture = new EventEmitter();
+  const attempts = [];
+  fixture.listen = (port, host) => {
+    assert.equal(host, '127.0.0.1');
+    assert.ok(port >= 49152 && port <= 65535);
+    attempts.push(port);
+    // Simulate a reserved block from the first attempt, including wraparound.
+    if ((port - attempts[0] + 16384) % 16384 < 512) {
+      fixture.emit('error', Object.assign(new Error('reserved'), {code: 'EACCES'}));
+    } else fixture.emit('listening');
+  };
+  assert.equal(await listenForBrowser(fixture), fixture);
+  assert.equal(attempts.length, 2);
+  assert.equal(fixture.listenerCount('listening'), 0);
+  assert.equal(fixture.listenerCount('error'), 0);
 });

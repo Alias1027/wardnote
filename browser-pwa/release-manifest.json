@@ -509,13 +509,13 @@
     },
     {
       "path": "app/tests/browser-test-server.mjs",
-      "size": 1717,
-      "sha256": "b00effb5c2cde0bb74e9cbb307688cca7e8e7e827770f1b0abd0ca0690a1c144"
+      "size": 1899,
+      "sha256": "63dd98f63fcb6e0cc8f1904461ace025188a1ddf79162a034ef30731dbf99cde"
     },
     {
       "path": "app/tests/browser-test-server.test.mjs",
-      "size": 4229,
-      "sha256": "cda155022713b922c73f60409739d0bf62246adac3a1baa2def8d9c8fe2e03c4"
+      "size": 5007,
+      "sha256": "6fdc0bab0fd2e0850ae3a53faf9c000fe4dbf3f0c111df7364a6021786643fdf"
     },
     {
       "path": "app/tests/browser.mjs",

@@ -109,7 +109,7 @@ Feedback and support: [junhuiliu1025@gmail.com](mailto:junhuiliu1025@gmail.com)
 
 [Main-project hosted checks](https://github.com/Alias1027/wardnote/actions/workflows/main-project-ci.yml) · [Android hosted checks](https://github.com/Alias1027/wardnote/actions/workflows/android-ci.yml)
 
-Local synthetic checks covered 254 core tests (one platform skip), 373 browser checkpoints across 26 suites, 20 Android host tests and 43 Connect policy cases. A simulated upgrade preserved 1,221 records and the audio sample. The Android workflow builds Offline. Connect was checked separately on the development host. Device, network, clinical and native-language evaluation remain pending. [Release notes](docs/RELEASE-v0.6.17-preview.3.md)
+Local synthetic checks covered 255 core tests (one platform skip), 373 browser checkpoints across 26 suites, 20 Android host tests and 43 Connect policy cases. A simulated upgrade preserved 1,221 records and the audio sample. The Android workflow builds Offline. Connect was checked separately on the development host. Device, network, clinical and native-language evaluation remain pending. [Release notes](docs/RELEASE-v0.6.17-preview.3.md)
 
 The 2026-10-24 integration adjusted `.gitattributes` for exact checkout bytes and made the account-mode browser test wait for form replacement, updating its manifest; 180 original files and all runtime code remain byte-identical. All three original download archives are unchanged. The 2026-10-25 UI r2 update changes introduction/help copy and associated resources, cache and test manifests without changing record formats or account encryption.
 
