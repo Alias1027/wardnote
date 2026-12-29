@@ -117,11 +117,11 @@ test('native fork disables external services and SW activation, preserves crypto
   const additions=checked.slice(baseline.length);
   assert.match(additions,/^\r?\n\/\/ Read-only restore preflight/);
   assert.doesNotMatch(additions,/readwrite|\.write\(|\.put\(|\.delete\(|\.clear\(|\.selectAccount\(|onAudio\s*:/);
-  assert.equal(read(name),readFileSync(new URL('../browser-pwa/app/public/'+name,import.meta.url),'utf8'));
+  assert.equal(lf(read(name)),lf(readFileSync(new URL('../browser-pwa/app/public/'+name,import.meta.url),'utf8')));
  }
  // Only the codec and the task-link guards may differ in the vault.
  const oldStore=lf(readFileSync(original+'/offline-store.js','utf8'));
- assert.equal(read('offline-store.js'),readFileSync(new URL('../browser-pwa/app/public/offline-store.js',import.meta.url),'utf8'));
+ assert.equal(lf(read('offline-store.js')),lf(readFileSync(new URL('../browser-pwa/app/public/offline-store.js',import.meta.url),'utf8')));
  let store=baselineRegion(lf(read('offline-store.js')),oldStore,'// Same padded, standard Base64','export const b64=','export async function digest',
   '94cf61828cc8a66f388243812d9740c15991a0adb5938155fc178327b381b2ab');
  for(const addition of ["\nimport {validateTaskReferences} from './record-validation.js';",'validateTaskReferences(result.state.records);','validateTaskReferences(s.records);']){
