@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 // Local capability checks only: no network request and no patient-vault access.
-import {VERSION} from './domain.js';
+import {VERSION,UI_REVISION} from './domain.js';
+import {STATIC_ONLY} from './deployment-profile.js';
 const MiB=1024*1024;
 export function capacityPolicy(estimate){
  const usage=Number.isFinite(estimate?.usage)&&estimate.usage>=0?estimate.usage:null;
@@ -8,6 +9,13 @@ export function capacityPolicy(estimate){
  if(usage===null||quota===null)return {level:'unknown',usage,quota,available:null,ratio:null};
  const available=Math.max(0,quota-usage),ratio=usage/quota;
  return {level:available<16*MiB||ratio>=0.98?'critical':available<64*MiB||ratio>=0.9?'warning':'ok',usage,quota,available,ratio};
+}
+// Budget for stored ciphertext plus estimated IndexedDB overhead. This is not a reservation.
+export function restoreCapacity(bytes,available){
+ if(!Number.isSafeInteger(bytes)||bytes<1)throw new Error('备份格式无效');
+ const required=Math.ceil(bytes*1.25)+MiB;
+ if(!Number.isFinite(available)||available<0)available=null;
+ return {required,available,insufficient:available!==null&&available<required};
 }
 export async function storageCapacity(env=globalThis){
  let estimate,persistent=null;
@@ -47,8 +55,8 @@ export async function inspectOfflineShell(env=globalThis,timeoutMs=2500){
   channel.port1.onmessage=event=>finish(event.data);
   try{env.navigator.serviceWorker.controller.postMessage({type:'WARDNOTE_CHECK_READINESS'},[channel.port2]);}catch{finish(null);}
  });
- const prefix='wardnote-shell-v'+VERSION;
- offline.ready=result?.ready===true&&typeof result.cache==='string'&&(result.cache===prefix||result.cache.startsWith(prefix+'-'))&&Number.isSafeInteger(result.files)&&result.files>0;
+ const expected='wardnote-shell-v'+VERSION+'-'+UI_REVISION+(STATIC_ONLY?'-static':'');
+ offline.ready=result?.ready===true&&result.cache===expected&&Number.isSafeInteger(result.files)&&result.files>0;
  return offline;
 }
 export async function inspectDevice({env=globalThis,probe=true}={}){

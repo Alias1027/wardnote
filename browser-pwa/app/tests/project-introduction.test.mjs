@@ -1,3 +1,4 @@
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
@@ -9,7 +10,7 @@ test('approved introduction module is served without patient data or authenticat
  const directory=mkdtempSync(join(tmpdir(),'wardnote-introduction-'));
  const app=createApp({dataDir:directory});
  try{
-  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  await listenForBrowser(app.server);
   const response=await fetch(`http://127.0.0.1:${app.server.address().port}/project-introduction.js`);
   assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/javascript/);
   assert.equal(await response.text(),readFileSync(new URL('../public/project-introduction.js',import.meta.url),'utf8'));

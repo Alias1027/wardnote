@@ -1,4 +1,5 @@
 // Integration checks only; neither runtime nor device/clinical validation is implied.
+import {VERSION,UI_REVISION} from '../browser-pwa/app/public/domain.js';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {resolve, dirname, relative, sep} from 'node:path';
@@ -7,7 +8,9 @@ import {verifyManifest} from '../browser-pwa/scripts/release.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const read=p=>readFileSync(resolve(root,p),'utf8').replace(/\r\n/g,'\n');
-const names=JSON.parse(read('scripts/public-files.json')).files;
+const {files:names,uiRevision}=JSON.parse(read('scripts/public-files.json'));
+assert.equal(uiRevision,UI_REVISION);
+assert.ok(read('browser-pwa/app/public/sw.js').includes("'wardnote-shell-v"+VERSION+'-'+UI_REVISION+"'"));
 const publicSet=new Set(names);
 const mainFiles=JSON.parse(read('browser-pwa/scripts/release-files.json'));
 assert.equal(verifyManifest(resolve(root,'browser-pwa')),mainFiles.length);
@@ -15,7 +18,9 @@ assert.deepEqual(JSON.parse(read('browser-pwa/release-manifest.json')).files.map
 assert.equal(JSON.parse(read('browser-pwa/release-manifest.json')).version,JSON.parse(read('browser-pwa/app/package.json')).version);
 
 // Cross-platform parity belongs to the combined repository, not the standalone web package.
-for(const name of ['voice-conversation.js','voice-routing.js'])assert.equal(read('browser-pwa/app/public/'+name),read('web/'+name),name);
+for(const name of ['style.css','voice-conversation.js','voice-routing.js','continuity.js','domain.js','patient-brief.js','worksheet-ui.js',
+  'continuity-ui.js','patient-brief-ui.js','accounts.js','backup-segments.js','offline-store.js',
+  'translations.js','sw.js',...names.filter(n=>n.startsWith('web/locales/')).map(n=>n.slice(4))])assert.equal(read('browser-pwa/app/public/'+name),read('web/'+name),name);
 
 let linkCount=0;
 for(const name of names.filter(n=>n.endsWith('.md'))){
@@ -53,4 +58,4 @@ assert.equal((workflow.match(/working-directory: browser-pwa\/app/g)||[]).length
 assert.ok(workflow.includes('os: [ubuntu-latest, windows-latest, macos-latest]'));
 for(const command of ['npm test','node scripts/release.mjs --check','node scripts/release.mjs --zip','node scripts/test-package.mjs','npm run test:browser'])assert.ok(workflow.includes('run: '+command));
 assert.doesNotMatch(workflow,/secrets\.|gh release|git push/);
-console.log(JSON.stringify({status:'passed',mainSourceFiles:mainFiles.length,mainUIRevision:'r1',historicalReleaseAssets:'preserved' ,publicFiles:names.length,originalPDFs:8,pdfPages:12,relativeMarkdownLinks:linkCount,bilingualDownloadDestinations:'equal',licenseTerms:'equal',scope:'Combined source manifests, full bilingual copy, links and workflow paths; not device or clinical validation'}));
+console.log(JSON.stringify({status:'passed',mainSourceFiles:mainFiles.length,mainUIRevision:UI_REVISION,historicalReleaseAssets:'preserved' ,publicFiles:names.length,originalPDFs:8,pdfPages:12,relativeMarkdownLinks:linkCount,bilingualDownloadDestinations:'equal',licenseTerms:'equal',scope:'Combined source manifests, full bilingual copy, links and workflow paths; not device or clinical validation'}));

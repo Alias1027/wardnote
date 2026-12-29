@@ -1,19 +1,21 @@
 # WardNote
 
-Current combined pre-release: **Web 0.6.17 UI r1 / Android 0.1.6-preview (2026-11-06)**, tagged **v0.6.17-preview.1**. This release improves sample-time accuracy, review of prior plans and outcomes, unresolved issues in the brief, and optional teaching prompts while reusing existing sections. Downloads below correspond to this release. Historical assets and original V007 PDFs are preserved. See [changes and limitations](docs/REASONING-UPDATE.md).
+**Cross-device layout · 2026-12-29**  Use the census table on desktop or read the same fields by bed on a phone. The tablet menu collapses. Code status, allergies and precautions appear above the patient summary and memos. The update also includes review of source changes, a date check for voice drafts and backup checks before restoration.
 
-**Release downloads (2026-11-06):** The [combined pre-release](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.1) provides 0.6.17 UI r1 and Android 0.1.6-preview. Original V007 PDFs retain their separate link on the project homepage. Historical assets remain unchanged. Earlier validation records retain their original scope; physical-device and clinical validation remain pending.
+Current combined pre-release **v0.6.17-preview.2** includes Web 0.6.17 UI r6 and Android 0.1.7-preview. Back up before upgrading. Keep the original folder and browser storage. Use synthetic examples only.
+
+**Release downloads (2026-12-29):** The [combined pre-release](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.2) provides 0.6.17 UI r6 and Android 0.1.7-preview. Original V007 PDFs retain their separate link on the project homepage. Historical assets remain unchanged. Earlier validation records retain their original scope; physical-device and clinical validation remain pending.
 
 [中文](README.md) · [Deployment](docs/DEPLOYMENT.md) · [Validation](docs/VALIDATION.md) · [Bilingual GitHub introduction](docs/GITHUB-INTRO.md) · [Clinical workflow boundaries](docs/CLINICAL-SCOPE.md)
 
 A lightweight, portable ward-round worksheet for daily notes and patient follow-up. Text entry is the primary workflow; recording is optional assistance.
 
-**v0.6.17 UI r1 — technical pre-release.** The UI supports Chinese, English, Spanish, French, Russian, Arabic, Hindi and Urdu, including right-to-left Arabic/Urdu layouts. Initial history and daily review align with V007 Chinese/English worksheet content. Bundled V006/V006b Word files are historical references; use V007 PDFs in the main repository for current paper worksheets. Interface switching preserves clinical source text; report language is independent. New translations await native clinical review, and speech capabilities require separate validation: see [language support](docs/LOCALIZATION.md). Start with synthetic cases. Hospital production deployment, clinical speech accuracy and educational outcomes have not been validated.
+**v0.6.17 UI r6 — technical pre-release.** The UI supports Chinese, English, Spanish, French, Russian, Arabic, Hindi and Urdu, including right-to-left Arabic/Urdu layouts. Initial history and daily review align with V007 Chinese/English worksheet content. Bundled V006/V006b Word files are historical references; use V007 PDFs in the main repository for current paper worksheets. Interface switching preserves clinical source text; report language is independent. New translations await native clinical review, and speech capabilities require separate validation: see [language support](docs/LOCALIZATION.md). Start with synthetic cases. Hospital production deployment, clinical speech accuracy and educational outcomes have not been validated.
 
-### Three entry points (0.6.17 UI r1)
+### Three entry points (0.6.17 UI r6)
 
-- **Windows computer:** extract `wardnote-0.6.17-ui-r1-portable-win-x64.zip` and double-click `Start-WardNote.cmd`. The launcher opens the browser and provides reopen, help, an optional desktop shortcut, and stop after confirmation. The original Chinese launcher remains available.
-- **Phone browser:** a deployment owner first prepares a dedicated trusted HTTPS address using `wardnote-0.6.17-ui-r1-static-pwa.zip` and its offline setup wizard. Clinicians then open the link without installing Node or models or entering API keys. This static edition has no server synchronization or cloud transcription endpoints.
+- **Windows computer:** extract `wardnote-0.6.17-ui-r6-portable-win-x64.zip` and double-click `Start-WardNote.cmd`. The launcher opens the browser and provides reopen, help, an optional desktop shortcut, and stop after confirmation. The original Chinese launcher remains available.
+- **Phone browser:** a deployment owner first prepares a dedicated trusted HTTPS address using `wardnote-0.6.17-ui-r6-static-pwa.zip` and its offline setup wizard. Clinicians then open the link without installing Node or models or entering API keys. This static edition has no server synchronization or cloud transcription endpoints.
 - **PWA:** use the browser's installation or home-screen option when available. Eight-language guidance, device checks and safe launch-link sharing are available before login and in Settings. Browser use remains available without installation.
 
 **Safe update prompts:** automatic checks contact the same app address, with manual checks on the sign-in and Settings pages; users choose when to save and update, without forced refresh during recording or unfinished work. [Updates and older cached pages](docs/OFFLINE-AND-ACCOUNTS.md)
@@ -70,7 +72,7 @@ See [model interfaces](docs/MODEL-INTERFACES.md) for disabled-by-default text pr
 
 ## Run locally
 
-**Published Windows x64 offline portable package:** extract the complete `wardnote-0.6.17-ui-r1-portable-win-x64.zip` and open `Start-WardNote.cmd` (the original `启动应用.cmd` remains a fallback). Keep the same browser and address; run the device check in Settings before first use. The downloaded package can be copied by offline media. Patient data require a separate encrypted backup and manual restore.
+**Published Windows x64 offline portable package:** extract the complete `wardnote-0.6.17-ui-r6-portable-win-x64.zip` and open `Start-WardNote.cmd` (the original `启动应用.cmd` remains a fallback). Keep the same browser and address; run the device check in Settings before first use. The downloaded package can be copied by offline media. Patient data require a separate encrypted backup and manual restore.
 
 **Source package:** install **Node.js 24+**, download/extract the source and run from the project root:
 

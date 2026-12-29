@@ -51,3 +51,28 @@ test('regional UI labels have complete localized entries and no Chinese fallback
  assert.ok(labels.length>=16);
  for(const [code,dictionary] of Object.entries(dictionaries))for(const key of labels){assert.ok(Object.hasOwn(dictionary,key),code+': missing '+key);assert.ok(!/[\u4e00-\u9fff]/.test(dictionary[key]),code+': Chinese fallback '+key);}
 });
+
+test('a long date list reuses the validated display settings and reads changes without a reload',()=>{
+ const storage=memory();
+ const value={...REGION_DEFAULTS,timeZone:'Asia/Shanghai',dateOrder:'dmy'};
+ storage.setItem(REGION_KEY,JSON.stringify(value));
+ const first=regionPreferences(storage);
+ assert.ok(Object.isFrozen(first));
+ for(let i=0;i<90;i++)assert.equal(regionPreferences(storage),first);
+ assert.equal(formatDateTime('2026-01-01T17:30:00Z','en',first),'02/01/2026 (DMY) 01:30 GMT+8');
+ storage.setItem(REGION_KEY,JSON.stringify({...value,timeZone:'America/New_York'}));
+ assert.equal(formatDateTime('2026-01-01T17:30:00Z','en',regionPreferences(storage)),'01/01/2026 (DMY) 12:30 GMT-5');
+ assert.equal(regionPreferences({getItem(){throw Error('disabled');}}),REGION_DEFAULTS);
+ storage.values.clear();assert.equal(regionPreferences(storage),REGION_DEFAULTS);
+ storage.setItem(REGION_KEY,JSON.stringify({...value,dateOrder:['dmy']}));
+ assert.equal(regionPreferences(storage),REGION_DEFAULTS);
+ storage.setItem(REGION_KEY,JSON.stringify(value));
+ assert.deepEqual(regionPreferences(storage),value);
+});
+test('malformed date order cannot pass through object-key coercion and break the note list',()=>{
+ const storage=memory();
+ for(const dateOrder of [['dmy'],['ymd'],{toString:'mdy'}]){
+  storage.setItem(REGION_KEY,JSON.stringify({...REGION_DEFAULTS,dateOrder}));
+  assert.equal(formatDate('2026-12-04','en',regionPreferences(storage)),'2026-12-04');
+ }
+});

@@ -3,7 +3,48 @@
 import {translate} from './locale-core.js';
 const text=v=>typeof v==='string'?v.trim():'';
 const live=r=>!r.data.deletedAt;
-const ordered=rs=>[...rs].sort((a,b)=>(b.data.date||'').localeCompare(a.data.date||'')||b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
+// A late amendment never changes which round was created last on the same date.
+const newestFirst=(a,b)=>(b.data.date||'').localeCompare(a.data.date||'')||b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id);
+export const ordered=rs=>[...rs].sort(newestFirst);
+
+// Per-render only. Records may arrive before their encounter, and a single day
+// may contain several rounds. Never use the latest round alone to infer review.
+export function dashboardIndex(records,today){
+ const patients=[],tasks=[],legacy=[],byId=new Map();
+ for(const r of records){
+  if(r.type!=='encounter')continue;
+  patients.push(r);
+  byId.set(r.id,{patient:r,last:undefined,hasToday:false,reviewed:false,tasks:[]});
+ }
+ for(const r of records){
+  if(r.type==='task'&&!r.data.done){
+   tasks.push(r);
+   byId.get(r.encounterId)?.tasks.push(r);
+  }else if(r.type==='note'&&r.data.kind==='daily'&&live(r)){
+   const row=byId.get(r.encounterId);
+   if(!row)continue;
+   if(!row.last||newestFirst(r,row.last)<0)row.last=r;
+   if(r.data.date===today){
+    row.reviewed=(!row.hasToday||row.reviewed)&&!!r.data.review;
+    row.hasToday=true;
+   }
+  }else if(r.type==='reflection'&&!r.encounterId)legacy.push(r);
+ }
+ return {patients,tasks,legacy,byId};
+}
+// Ordinals distinguish same-day entries in pickers. Saved references always use the record ID.
+export function noteOrdinals(newestFirst){
+ const totals=new Map(),numbers=new Map();
+ const group=n=>n.data.kind+'|'+n.data.date;
+ for(const n of newestFirst)totals.set(group(n),(totals.get(group(n))||0)+1);
+ const remaining=new Map(totals);
+ for(const n of newestFirst){
+  const key=group(n);
+  if(totals.get(key)>1)numbers.set(n.id,remaining.get(key));
+  remaining.set(key,remaining.get(key)-1);
+ }
+ return numbers;
+}
 export const dailyNotes=(records,id)=>ordered(records.filter(r=>r.encounterId===id&&r.type==='note'&&r.data.kind==='daily'&&live(r)));
 // Optional manual task links retain the selected source, never match by diagnosis text.
 const problemSnapshot=p=>Object.fromEntries(['title','assessment','plan','monitor','contingency'].map(key=>[key,text(p?.[key])]));
@@ -39,7 +80,14 @@ export function problemReferenceState(task,records,encounterId=task?.encounterId
  return {state:same?'current':'changed',reference:ref,source};
 }
 export function roundFeedback(records,encounterId,noteId,now=new Date().toISOString()){
+ return roundReview(records,encounterId,noteId,now).feedback;
+}
+// A single comparison keeps changes and feedback on the same time boundary.
+export function roundReview(records,encounterId,noteId,now=new Date().toISOString()){
  const changes=roundChanges(records,encounterId,noteId,now);
+ return {changes,feedback:feedbackForChanges(records,encounterId,changes)};
+}
+function feedbackForChanges(records,encounterId,changes){
  if(!changes.previous)return {previous:null,plans:[],linked:[]};
  const previous=changes.previous;
  const plans=(previous.data.problems||[]).map((problem,index)=>({index,...problemSnapshot(problem)})).filter(p=>p.title||p.plan||p.monitor);
@@ -49,20 +97,20 @@ export function roundFeedback(records,encounterId,noteId,now=new Date().toISOStr
  return {previous,plans,linked};
 }
 export function roundChanges(records,id,noteId,now=new Date().toISOString()){
- const notes=dailyNotes(records,id),index=notes.findIndex(r=>r.id===noteId),current=notes[index],previous=notes[index+1];
+ const notes=dailyNotes(records,id),index=notes.findIndex(r=>r.id===noteId),current=notes[index],previous=current?notes[index+1]:undefined;
  if(!current||!previous)return {current,previous,fields:[],missing:[],events:[]};
  const keys=[...new Set([...Object.keys(previous.data.fields||{}),...Object.keys(current.data.fields||{})])];
  const fields=keys.filter(k=>text(previous.data.fields?.[k])!==text(current.data.fields?.[k])).map(key=>({key,before:text(previous.data.fields?.[key]),after:text(current.data.fields?.[key])}));
  const from=previous.createdAt,to=index===0?now:current.updatedAt;
- const events=records.filter(r=>r.encounterId===id&&live(r)&&!notes.some(n=>n.id===r.id)&&['note','background','lab','task','memo','recording'].includes(r.type)&&r.updatedAt>from&&r.updatedAt<=to).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).map(r=>({record:r,added:r.createdAt>from}));
+ const events=records.filter(r=>r.encounterId===id&&live(r)&&(r.type!=='note'||r.data.kind!=='daily')&&['note','background','lab','task','memo','recording'].includes(r.type)&&r.updatedAt>from&&r.updatedAt<=to).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).map(r=>({record:r,added:r.createdAt>from}));
  return {current,previous,from,to,fields,events,problemsChanged:JSON.stringify(previous.data.problems||[])!==JSON.stringify(current.data.problems||[])};
 }
-const eligible=(records,id)=>records.filter(r=>live(r)&&(r.id===id&&r.type==='encounter'||r.encounterId===id&&(['note','background','lab'].includes(r.type)||r.type==='task'&&!r.data.done)));
-const snapshot=(records,id)=>eligible(records,id).map(r=>({id:r.id,version:r.version})).sort((a,b)=>a.id.localeCompare(b.id));
+export const handoffRecords=(records,id)=>records.filter(r=>live(r)&&(r.id===id&&r.type==='encounter'||r.encounterId===id&&(['note','background','lab'].includes(r.type)||r.type==='task'&&!r.data.done)));
+const snapshot=(records,id)=>handoffRecords(records,id).map(r=>({id:r.id,version:r.version})).sort((a,b)=>a.id.localeCompare(b.id));
 export function handoffStale(data,records){return JSON.stringify(data.handoffSnapshot?.records)!==JSON.stringify(snapshot(records,data.handoffSnapshot?.encounterId));}
 export function preserveHandoff(old,input){return old.format==='wardnote-sbar/1'?{...old,text:input?.text,review:null}:input?.format==='wardnote-sbar/1'?{...input,format:old.format,handoffSnapshot:undefined,sourceEntries:undefined}:input;}
 export function composeHandoff(encounter,records,labelLanguage='zh',now=new Date().toISOString()){
- const t=s=>translate(s,labelLanguage),id=encounter.id,same=eligible(records,id),entries=[],sources=[];
+ const t=s=>translate(s,labelLanguage),id=encounter.id,same=handoffRecords(records,id),entries=[],sources=[];
  const add=(block,r,path,label,value)=>{if(!r||!text(value))return;if(!sources.some(s=>s.id===r.id))sources.push({id:r.id,version:r.version,type:r.type,kind:r.data.kind||'',date:r.data.date||r.createdAt.slice(0,10),updatedAt:r.updatedAt,reviewed:r.type==='lab'?!!r.data.verified:!!r.data.review});entries.push({block,sourceId:r.id,path,label,text:text(value)});};
  const daily=dailyNotes(same,id)[0],initial=ordered(same.filter(r=>r.type==='note'&&r.data.kind==='initial'))[0],background=ordered(same.filter(r=>r.type==='background'))[0];
  const f=(block,r,keys)=>{for(const [key,label] of keys)add(block,r,key,label,r?.data.fields?.[key]);};

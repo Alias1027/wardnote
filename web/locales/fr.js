@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 export default {
+  "仅有日期": "Date seule",
+  "未注明时区": "Fuseau horaire non précisé",
+  "已注明时区": "Fuseau horaire précisé",
   "重新下载更新": "Télécharger à nouveau la mise à jour",
   "正在重新下载程序文件…": "Nouveau téléchargement des fichiers du programme…",
   "检查更新": "Rechercher des mises à jour",
@@ -1220,5 +1223,21 @@ export default {
   "保留现有关联": "Conserver le lien existant",
   "关联临床问题（选填）": "Lier un problème clinique (facultatif)",
   "手动选择对应问题；不按名称自动匹配。": "Sélectionnez manuellement le problème concerné. Les noms ne sont pas associés automatiquement.",
-  "关联问题格式或患者归属不正确": "Le lien avec le problème est invalide ou appartient à un autre patient."
+  "关联问题格式或患者归属不正确": "Le lien avec le problème est invalide ou appartient à un autre patient.",
+  "请先确认跨日草稿的目标日期": "Confirmez la date de ce brouillon",
+  "保留原目标": "Garder la cible initiale",
+  "改选今天": "Choisir aujourd’hui",
+  "选择后请重新勾选，核对后才写入。": "Cochez à nouveau les éléments. Rien ne sera ajouté avant votre confirmation.",
+  "查看来源变化": "Voir les changements des sources",
+  "已移出当前来源范围": "Hors du périmètre actuel",
+  "恢复预检": "Vérification avant restauration",
+  "正在核验，尚未写入资料。": "Vérification de la sauvegarde. Aucune donnée enregistrée.",
+  "确认后才会新建账号并写入资料。": "Le compte et ses données ne seront enregistrés qu’après confirmation.",
+  "确认恢复": "Confirmer la restauration",
+  "未选齐分卷": "Parties manquantes",
+  "分卷校验失败": "Parties non vérifiées",
+  "预计所需空间": "Espace requis estimé",
+  "估计空间不足，未开始恢复。": "Espace estimé insuffisant. La restauration n’a pas commencé.",
+  "可用空间未知，恢复时仍可能失败。": "Espace disponible inconnu. La restauration peut échouer.",
+  "目标账号已存在，请改用新账号。": "Ce compte existe déjà. Choisissez un autre identifiant."
 };

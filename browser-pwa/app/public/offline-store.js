@@ -5,8 +5,20 @@ import {storageCapacity} from './device-readiness.js';
 import {validateTaskReferences} from './record-validation.js';
 const DB='wardnote-device-v1', LOCK='wardnote-device-write-v1';
 const enc=new TextEncoder(),dec=new TextDecoder();
-export const b64=b=>{let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s);};
-export const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+// Same padded, standard Base64 as existing vaults and backups. Older WebViews
+// may lack either typed-array method. Avoid a per-byte JS callback on decode.
+export function b64(bytes){
+ if(typeof bytes.toBase64==='function')return bytes.toBase64();
+ let binary='';
+ for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+ return btoa(binary);
+}
+export function unb64(value){
+ if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(value);
+ const raw=atob(value),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ return bytes;
+}
 export async function digest(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}
 export const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 export const fingerprint=r=>digest(enc.encode(canonical(r)));

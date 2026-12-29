@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync,copyFileSync,openSync,closeSync} from 'node:fs';
@@ -21,7 +22,7 @@ async function fixture(fn){
  writeFileSync(join(dir,'app/package.json'),JSON.stringify({version:'0.0.1'}));writeFileSync(join(dir,'app/server.mjs'),syntheticServer);
  writeFileSync(join(data,'saved.txt'),'synthetic saved record');
  const config='{"port":8787,"testPreserve":"synthetic private setting"}\n';writeFileSync(join(dir,'config.local.json'),config);
- const portProbe=createServer();await new Promise(resolve=>portProbe.listen(0,'127.0.0.1',resolve));const port=portProbe.address().port;await new Promise(resolve=>portProbe.close(resolve));
+ const portProbe=createServer();await listenForBrowser(portProbe);const port=portProbe.address().port;await new Promise(resolve=>portProbe.close(resolve));
  const env={...process.env,PATH:join(process.env.SystemRoot,'System32'),PSModulePath:join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/Modules'),NOTE_NODE:process.execPath,NOTE_HOST:'127.0.0.1',NOTE_PORT:String(port),NOTE_DATA_DIR:data};
  let runNumber=0;
  async function run(args,extraEnv={}){

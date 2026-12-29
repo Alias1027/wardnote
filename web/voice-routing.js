@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 // Explicit headings suggest destinations. Nothing is inserted before review.
-import {SCHEMAS,PROBLEM_FIELDS,blankNote,classify} from './domain.js';
+import {SCHEMAS,PROBLEM_FIELDS,blankNote,classify,dateLocal} from './domain.js';
 import {dictionaries,translate} from './locale-core.js';
 import {inputMode,validInputMode,conversationCandidates} from './voice-conversation.js';
+import {ordered} from './continuity.js';
 import {appliedEvidence} from './voice-evidence.js';
 import {validate,RecordError} from './record-validation.js';
 
@@ -59,12 +60,52 @@ export function routeCandidates(text,kind='daily',mode='dictation'){
 function targetRecords(records,encounterId,noteId,date){
  const same=records.filter(r=>r.encounterId===encounterId&&!r.data.deletedAt),selected=same.find(r=>r.id===noteId&&r.type==='note');
  if(noteId&&!selected)throw new RecordError(400,'请先选择目标记录');
- const newest=list=>list.sort((a,b)=>String(b.data.date||b.createdAt).localeCompare(String(a.data.date||a.createdAt))||b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id))[0];
+ const newest=list=>ordered(list)[0];
  const out={};for(const kind of ['initial','daily'])out[kind]=selected?.data.kind===kind?selected:newest(same.filter(r=>r.type==='note'&&r.data.kind===kind&&(kind==='initial'||r.data.date===date)));
  out.background=newest(same.filter(r=>r.type==='background'));
  return Object.fromEntries(Object.entries(out).map(([k,r])=>[k,r?{id:r.id,version:r.version}:null]));
 }
 export function routingSnapshot(records,encounterId,noteId,date){return {routing:1,noteId:noteId||'',date,targets:targetRecords(records,encounterId,noteId,date)};}
+
+// Never infer a new routing day from a late edit. Older unclassified drafts
+// predate targetDate, so use their last saved local day as a conservative fallback.
+export function voiceDayState(records,draft,today=dateLocal()){
+ const d=draft.data,s=d.candidateSource;
+ const notes=records.filter(r=>r.type==='note'&&r.encounterId===draft.encounterId&&!r.data.deletedAt);
+ const selected=notes.find(r=>r.id===d.noteId),daily=selected?.data.kind==='daily'?selected:null;
+ const previous=d.text?.trim()?new Date(draft.updatedAt||draft.createdAt):null;
+ const date=daily?.data.date||s?.date||d.targetDate||(previous&&Number.isFinite(previous.getTime())?dateLocal(previous):today);
+ const oldTarget=daily||notes.find(r=>r.id===s?.targets?.daily?.id&&r.data.kind==='daily');
+ const confirmation=d.dayChoice;
+ const agreed=confirmation?.on===today&&confirmation.date===date&&confirmation.noteId===(d.noteId||'');
+ const required=(date!==today||!!s?.date&&s.date!==today)&&!agreed;
+ return {date,required,oldTarget,today,selected};
+}
+export function requireVoiceDay(records,draft,today=dateLocal()){
+ if(voiceDayState(records,draft,today).required)throw new RecordError(409,'请先确认跨日草稿的目标日期');
+}
+// Reuse edits and transcript evidence. A date decision is never approval to insert.
+export function chooseVoiceDay(records,draft,move,today=dateLocal()){
+ const state=voiceDayState(records,draft,today),d=draft.data,s=d.candidateSource;
+ if(!state.required)throw new RecordError(409,'记录已变化，请重新载入后核对');
+ const date=move?today:state.date;
+ const latest=ordered(records.filter(r=>r.type==='note'&&r.encounterId===draft.encounterId&&!r.data.deletedAt&&r.data.kind==='daily'&&r.data.date===today))[0];
+ const noteId=(move&&state.selected?.data.kind!=='initial'?latest?.id:d.noteId)||'';
+ const choice={date,noteId,on:today};
+ let candidateSource=s;
+ if(s?.routing===1){
+  // A changed destination still requires regeneration. Do not refresh stale
+  // versions merely because the user confirmed a calendar day.
+  const stale=s.noteId!==(d.noteId||'')||(d.noteId&&!state.selected)||
+   JSON.stringify(s.targets)!==JSON.stringify(targetRecords(records,draft.encounterId,d.noteId,s.date));
+  candidateSource=stale?null:{...s,...routingSnapshot(records,draft.encounterId,noteId,date)};
+ }else if(move&&s){
+  // Legacy single-note candidates do not carry a multi-destination snapshot.
+  // Rebuild with the new destination, retaining corrected values and quotes.
+  candidateSource={...s,...routingSnapshot(records,draft.encounterId,noteId,date)};
+ }
+ return {...d,noteId,targetDate:date,dayChoice:choice,candidateSource,proposals:d.proposals.map(p=>({...p,use:false}))};
+}
 
 // Pure planning precedes one transaction in both local and server storage.
 export function planVoiceRoute(records,draft,version,clinician,labelLanguage='zh',now=new Date().toISOString()){
@@ -74,6 +115,7 @@ export function planVoiceRoute(records,draft,version,clinician,labelLanguage='zh
  if(!records.some(r=>r.id===encounterId&&r.type==='encounter'))fail('请先选择患者');
  if(!s||s.routing!==1||!validInputMode(d.inputMode)||inputMode(s.inputMode)!==inputMode(d.inputMode)||s.text!==d.text||s.language!==d.language||s.noteId!==(d.noteId||'')||s.sourceId!==(d.sourceId||null)||s.sourceVersion!==(d.sourceVersion||null)||!/^\d{4}-\d{2}-\d{2}$/.test(s.date))fail('原文或目标已变化，请重新生成候选');
  if(JSON.stringify(s.targets)!==JSON.stringify(targetRecords(records,encounterId,d.noteId,s.date)))fail('记录已变化，请重新载入后核对');
+ requireVoiceDay(records,draft,dateLocal(new Date(now)));
  const selected=records.find(r=>r.id===d.noteId),kind=selected?.data.kind||'daily',targets=routeTargets(kind),chosen=d.proposals.filter(p=>p.use===true);
  if(!chosen.length||chosen.some(p=>p.reviewOnly===true||!targets.some(t=>t.id===p.section)||typeof p.text!=='string'||!p.text.trim()))throw new RecordError(400,'请先勾选已核对的候选内容');
  const audio=d.sourceId?records.find(r=>r.id===d.sourceId&&r.type==='recording'):null;
@@ -100,5 +142,5 @@ export function planVoiceRoute(records,draft,version,clinician,labelLanguage='zh
   if(g.type==='lab'){g.data.date=g.data.sampledAt.slice(0,10);if(g.data.sampledAt&&!Number.isFinite(Date.parse(g.data.sampledAt)))throw new RecordError(400,'检验需要项目、结果、单位、采样时间和来源');}
   validate(g.type,g.data,encounterId,records,records.find(r=>r.id===g.id)?.data);return {id:g.id,version:g.version,type:g.type,encounterId,data:g.data};
  });
- return {changes,draftData:{...d,proposals:d.proposals.filter(p=>p.reviewOnly===true).map(p=>({...p,use:false})),candidateSource:null}};
+ return {changes,draftData:{...d,dayChoice:null,proposals:d.proposals.filter(p=>p.reviewOnly===true).map(p=>({...p,use:false})),candidateSource:null}};
 }

@@ -62,3 +62,74 @@ export async function verifySegmented(vault,files,password,{onAudio=async()=>{},
   return {state,key,meta:m.meta,counts:{...info.counts,parts:m.parts.length,files:m.parts.length+1,bytes:files.reduce((n,f)=>n+f.size,0),id:m.id,sourceId:m.meta.id,sourceMode:context.mode,sourceUsername:m.meta.username||'',createdAt:m.createdAt,snapshotHash:await hash(enc.encode(canonical(state)))}};
  }catch(error){vault.assertContext(context);if(error.message==='备份账号模式不匹配，请先在登录页选择对应模式。'||error.message==='请选择清单及同一备份的全部分卷。')throw error;throw fail();}
 }
+
+// Read-only restore preflight. No write callback, vault selection or decrypted content in the report.
+function partIssue(label,indices){
+ return Object.assign(new Error(label),{parts:indices});
+}
+async function checkParts(files){
+ const manifests=files.filter(f=>f.name?.endsWith('.wnmanifest'));
+ if(manifests.length!==1||files.length>MAX_PARTS+1)throw new Error('请选择清单及同一备份的全部分卷。');
+ if(manifests[0].size>MAX_MANIFEST_BYTES)throw fail();
+ const m=JSON.parse(await manifests[0].text());
+ if(m.format!=='wardnote-device-manifest/2'||!Array.isArray(m.parts)||!m.parts.length||m.parts.length>MAX_PARTS)throw fail();
+ // Only use positions here, never display unverified names or trust unauthenticated counts.
+ const names=new Map(files.map(f=>[f.name,f])),missing=[],damaged=[];
+ for(const [index,part] of m.parts.entries()){
+  const f=names.get(part.name);
+  if(!f)missing.push(index+1);
+  else if(f.size!==part.bytes)damaged.push(index+1);
+ }
+ if(missing.length)throw partIssue('未选齐分卷',missing);
+ if(damaged.length)throw partIssue('分卷校验失败',damaged);
+ if(names.size!==files.length||files.length!==m.parts.length+1)throw new Error('请选择清单及同一备份的全部分卷。');
+}
+async function checkLegacy(vault,file,password,context){
+ if(file.size>600*1024*1024)throw new Error('备份文件过大');
+ const p=JSON.parse(await file.text());
+ if(p.format!=='wardnote-device-backup/1'||p.meta?.format!==1||!plainObject(p.audio))throw fail();
+ if((p.meta.mode||'personal')!==context.mode)throw new Error('备份账号模式不匹配，请先在登录页选择对应模式。');
+ const raw=await vault.open(p.meta.wrapped,'key:'+p.meta.id,await vault.derive(password,Uint8Array.from(atob(p.meta.salt),x=>x.charCodeAt(0))));
+ let key;
+ try{key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);}finally{raw.fill(0);}
+ const state=JSON.parse(dec.decode(await vault.open(p.state,'state:'+p.meta.id,key))),info=snapshot(state,context.mode);
+ if(Object.keys(p.audio).length!==info.audio.length)throw fail();
+ for(const item of info.audio){
+  vault.assertContext(context);
+  const plain=await vault.open(p.audio[item.id],'audio:'+p.meta.id+':'+item.id,key);
+  if(plain.length!==item.size||await hash(plain)!==item.hash)throw fail();
+ }
+ return {state,counts:{...info.counts,files:1,bytes:file.size,parts:0}};
+}
+export async function verifyForRestore(vault,files,password,context){
+ try{
+  let result;
+  if(files.length===1&&!/\.wn(manifest|part)$/.test(files[0].name||'')){
+   result=await checkLegacy(vault,files[0],password,context);
+  }else{
+   await checkParts(files);
+   try{result=await verifySegmented(vault,files,password,{context});}
+   catch(error){
+    // On failure only, locate damaged parts using the authenticated manifest.
+    vault.assertContext(context);
+    const {manifest,byName}=await openSet(vault,files,password,context.mode);
+    const damaged=[];
+    for(const part of manifest.parts){
+     vault.assertContext(context);
+     if(await hash(await byName.get(part.name).arrayBuffer())!==part.sha256)damaged.push(part.index);
+    }
+    if(damaged.length)throw partIssue('分卷校验失败',damaged);
+    throw error;
+   }
+  }
+  vault.assertContext(context);
+  const {validateTaskReferences}=await import('./record-validation.js');
+  validateTaskReferences(result.state.records);
+  const {files:count,bytes,parts,recordings,audioBytes,records}=result.counts;
+  return {files:count,bytes,parts,recordings,audioBytes,records};
+ }catch(error){
+  vault.assertContext(context);
+  if(error.parts||['备份文件过大','备份账号模式不匹配，请先在登录页选择对应模式。','请选择清单及同一备份的全部分卷。'].includes(error.message))throw error;
+  throw fail();
+ }
+}

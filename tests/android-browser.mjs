@@ -37,7 +37,13 @@ try{
  await page.goto(base);await page.locator('#auth-form').waitFor();
  assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller),null);assert.equal(requests.some(x=>x.includes('sw.js')||x.includes('/api/')),false);mark('First-use native asset bootstrap needs no service worker, API or external request');
  for(const code of ['zh','en','es','fr','ru','ar','hi','ur']){await page.locator('[data-ui-language]').selectOption(code);await page.waitForFunction(c=>document.documentElement.lang.startsWith(c),code);await page.locator('[data-ui-language]:not([disabled])').waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);if(code!=='zh')assert.doesNotMatch((await page.locator('#app').innerText()).replaceAll('简体中文',''),/[\u3400-\u9fff]/);assert.equal(await page.locator('html').getAttribute('dir'),['ar','ur'].includes(code)?'rtl':'ltr');}
- await page.locator('[data-ui-language]').selectOption('zh');await page.locator('#username').fill('android.test');await page.locator('#password').fill(password);await page.locator('#repeat').fill(password);await page.locator('#auth-form button[type=submit]').click();await page.locator('[data-view=dashboard]').waitFor();mark('Eight-language first-use UI, RTL/mobile width and encrypted account creation pass');
+ await page.locator('[data-ui-language]').selectOption('zh');await page.locator('#username').fill('android.test');await page.locator('#password').fill(password);await page.locator('#repeat').fill(password);await page.locator('#auth-form button[type=submit]').click();await page.locator('#patient-search').waitFor();
+ assert.equal(await page.locator('[data-action=menu]').getAttribute('aria-expanded'),'false');
+ await page.locator('[data-action=menu]').click();
+ await page.locator('.sidebar [data-view=dashboard]').waitFor();
+ await page.keyboard.press('Escape');
+ await page.locator('.sidebar').waitFor({state:'hidden'});
+ mark('Eight-language first-use UI, RTL/mobile width and encrypted account creation pass');
  const patient=await page.evaluate(async()=>{const {localApi}=await import('/offline-api.js');return (await(await localApi('/records','POST',{type:'encounter',encounterId:'',data:{displayName:'Synthetic Android',admitted:'2026-10-23',bed:'T01',acuity:'stable'}})).json()).id;});
  await page.reload();await page.locator('#username').fill('android.test');await page.locator('#password').fill(password);await page.locator('#auth-form button[type=submit]').click();await page.locator('[data-patient-entry]').click();
  // Sweep all patient pages, not just login/settings, with unchanged synthetic clinical text.

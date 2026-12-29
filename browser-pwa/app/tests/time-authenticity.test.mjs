@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdirSync,mkdtempSync,rmSync} from 'node:fs';
@@ -53,7 +54,7 @@ test('date-range summaries separate undated results, preserve provenance and nev
 
 test('server accepts explicit unknown time and preserves its original revision when verified time is added',async()=>{
  const root=resolve(import.meta.dirname,'../../work/qa');mkdirSync(root,{recursive:true});const dir=mkdtempSync(join(root,'time-api-'));const app=createApp({dataDir:dir});
- let cookie='',csrf='';await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+app.server.address().port;
+ let cookie='',csrf='';await listenForBrowser(app.server);const base='http://127.0.0.1:'+app.server.address().port;
  const request=async(path,method='GET',body)=>{const res=await fetch(base+'/api'+path,{method,headers:{Origin:base,'Content-Type':'application/json',...(cookie?{Cookie:cookie,'X-CSRF-Token':csrf}:{})},body:body?JSON.stringify(body):undefined});return {status:res.status,value:await res.json(),headers:res.headers};};
  try{
   const auth=await request('/setup','POST',{password:'synthetic-time-password',clinician:'Synthetic reviewer'});assert.equal(auth.status,200);cookie=auth.headers.get('set-cookie').split(';')[0];csrf=auth.value.csrf;
@@ -65,4 +66,60 @@ test('server accepts explicit unknown time and preserves its original revision w
   const corrected=await request('/records/'+saved.id,'PUT',{version:saved.version,data:{...saved.data,sampleTimeUnknown:false,sampledAt:'2026-10-03T09:25',date:'2026-10-03',verified:true}});assert.equal(corrected.status,200);assert.equal(corrected.value.data.sampledAt,'2026-10-03T09:25');
   const history=(await request('/records/'+saved.id+'/history')).value.revisions;assert.equal(history[0].data.sampleTimeUnknown,true);assert.equal(history[0].data.sampledAt,'');assert.equal(history[0].data.verified,false);
  }finally{await app.close();const rel=relative(root,dir);assert.ok(rel&&rel!=='..'&&!rel.startsWith('..'+sep));rmSync(dir,{recursive:true,force:true});}
+});
+
+test('result trends use elapsed time for explicit offsets and keep source dates and text intact',()=>{
+ const rows=[lab('earlier',{sampledAt:'2026-10-03T09:30:00+08:00'}),lab('later',{sampledAt:'2026-10-03T02:00:00Z'}),lab('last',{sampledAt:'2026-10-02T23:30:00-04:00'})];
+ const untouched=structuredClone(rows);
+ for(const list of [rows,[...rows].reverse()])assert.deepEqual(selectedTrends(list,'patient-a')[0].values.map(r=>r.id),['earlier','later','last']);
+ assert.deepEqual(selectedTrends(rows,'patient-a','2026-10-02')[0].values.map(r=>r.id),['last']);
+ assert.deepEqual(rows,untouched);
+});
+test('same-day wall times sort consistently with T and space separators',()=>{
+ const rows=[lab('later',{sampledAt:'2026-10-03 15:01'}),lab('earlier',{sampledAt:'2026-10-03T12:00'})];
+ assert.deepEqual(selectedTrends(rows,'patient-a')[0].values.map(r=>r.id),['earlier','later']);
+});
+test('new in-range results or chart entries invalidate a period summary, leaving other periods and patients alone',()=>{
+ const e={id:'patient-a',version:1,data:{displayName:'Synthetic',admitted:'2026-10-01'}};
+ const summary=composeSummary(e,[],'2026-10-02','2026-10-05','en');
+ const stale=r=>sourcesChanged({data:summary},[e,r]);
+ const dated=lab('new',{sampledAt:'2026-10-03T08:00'});
+ assert.equal(stale(dated),true);
+ assert.equal(stale(lab('unknown',{sampleTimeUnknown:true})),true);
+ assert.equal(stale({...dated,type:'note',data:{kind:'daily',date:'2026-10-03',fields:{},problems:[]}}),true);
+ assert.equal(stale(lab('outside',{sampledAt:'2026-10-06T08:00'})),false);
+ assert.equal(stale({...dated,encounterId:'patient-b'}),false);
+ assert.equal(stale({...dated,type:'reflection'}),false);
+ assert.equal(stale({...dated,data:{...dated.data,deletedAt:'2026-10-12'}}),false);
+});
+
+test('date-only, wall-clock and offset samples never share an inferred time axis',()=>{
+ const rows=['2026-10-03','2026-10-03T11:32','2026-10-03T11:32Z','2026-10-03T13:00+02:00'].map((sampledAt,i)=>lab(String(i),{sampledAt}));
+ const trends=selectedTrends(rows,'patient-a');
+ assert.equal(trends.length,3);
+ assert.deepEqual(trends.map(row=>row.values.map(r=>r.id).join(',')).sort(),['0','1','3,2']);
+ assert.ok(trends.every(row=>row.timeLabel));assert.equal(new Set(trends.map(row=>row.timeLabel)).size,3);
+ assert.equal(selectedTrends(rows.slice(1,2),'patient-a')[0].timeLabel,'');
+});
+
+test('a period without explicit bounds uses its displayed admission and today as actual cutoffs',()=>{
+ const e={id:'patient-a',version:1,data:{displayName:'Synthetic',admitted:'2001-01-01'}};
+ const samples=['2000-12-31','2001-01-01','9998-12-31'].map((sampledAt,i)=>lab('sample'+i,{sampledAt}));
+ for(const bounds of [[],['',''],['','9999-12-31']]){
+  const s=composeSummary(e,samples,...bounds);
+  assert.deepEqual(s.sources.map(r=>r.id),[e.id,'sample1']);
+  assert.equal(s.from,e.data.admitted);
+  assert.equal(sourcesChanged({data:s},[e,...samples]),false);
+ }
+});
+test('equal reported times share one trend column without hiding earlier distinct samples',()=>{
+ for(const timestamps of [
+  ['2026-10-02','2026-10-03','2026-10-03','2026-10-03'],
+  ['2026-10-02T10:00','2026-10-03 10:00','2026-10-03T10:00:00','2026-10-03T10:00:00.000'],
+  ['2026-10-02T02:00Z','2026-10-03T02:00Z','2026-10-03T10:00+08:00','2026-10-02T22:00-04:00']
+ ]){
+  const rows=timestamps.map((sampledAt,i)=>lab('match'+i,{sampledAt}));
+  const [trend]=selectedTrends(rows,'patient-a');
+  assert.deepEqual(trend.slots.map(group=>group.map(r=>r.id).sort()),[['match0'],['match1','match2','match3']]);
+ }
 });

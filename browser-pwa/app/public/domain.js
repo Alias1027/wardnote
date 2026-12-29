@@ -1,7 +1,9 @@
-import {handoffStale} from './continuity.js';
+import {handoffStale,handoffRecords} from './continuity.js';
+import {briefSnapshot} from './patient-brief.js';
 import {translate,dictionaries} from './locale-core.js';
 import {PRE_ROUND,labSampleTime,undatedLabs} from './worksheet-ui.js';
 export const VERSION = '0.6.17';
+export const UI_REVISION = 'r6';
 export const TEMPLATE_REVISION = 'V007';
 export const REFLECTION_FIELDS = [
   ['reason','为什么这样判断','当时已掌握的支持与反对证据；与后来获知的信息分开。'],
@@ -94,28 +96,98 @@ export function classify(text, kind='daily') {
     return {section,text:line,quotes:[line],reason:section==='continuation'?'未明确归类，保留原文待选择':'按明确的段首标签建议，待人工确认'};
   });
 }
+const clinicalDate=r=>r.type==='lab'?labSampleTime(r.data).slice(0,10):(r.data.date||String(r.createdAt||'').slice(0,10));
+function inPeriod(r,from,to){
+  if(r.type==='background')return true;
+  if(!['note','lab','task','recording','memo'].includes(r.type)||r.type==='task'&&!r.data.done)return false;
+  const date=clinicalDate(r);
+  return !!date&&date>=from&&date<=to;
+}
+// Only resolve original records within the selected admission. Historical summaries
+// may retain IDs for records that are no longer available on this device.
+export function belongsToSource(r,id){
+  if(!r||r.data.deletedAt||!id)return false;
+  return r.type==='encounter'?r.id===id:r.encounterId===id&&['note','background','task','lab','recording','memo'].includes(r.type);
+}
+function datedOrUncertain(r,from,to){
+  return !!to&&(inPeriod(r,from,to)||r.type==='lab'&&!labSampleTime(r.data));
+}
 export function sourcesChanged(summary, records) {
-  if(summary.data.format==='wardnote-sbar/1')return handoffStale(summary.data,records);
-  const map = new Map(records.map(r=>[r.id,r]));
-  if ((summary.data.sources||[]).some(s=> !map.has(s.id) || map.get(s.id).version!==s.version)) return true;
   const snapshot = summary.data.pendingTaskSnapshot;
+  const id=summary.encounterId;
+  if(summary.data.format==='wardnote-sbar/1')return !!id&&summary.data.handoffSnapshot?.encounterId!==id||handoffStale(summary.data,records);
+  if(id&&snapshot&&snapshot.encounterId!==id)return true;
+  const map = new Map(records.map(r=>[r.id,r]));
+  if ((summary.data.sources||[]).some(s=>{
+    const r=map.get(s.id);
+    if(!r||r.version!==s.version)return true;
+    // Retention removes audio, not the checked summary or the recording's source version.
+    if(r.type==='recording'&&r.data.deletedAt)return !!id&&r.encounterId!==id;
+    return !!r.data.deletedAt||!!id&&!belongsToSource(r,id);
+  })) return true;
   if (!snapshot) return false; // Older summaries keep their original source contract.
-  const current = records.filter(r=>r.encounterId===snapshot.encounterId&&r.type==='task'&&!r.data.done&&!r.data.deletedAt);
-  return current.length!==snapshot.ids.length || current.some(r=>!snapshot.ids.includes(r.id));
+  // Recheck additions as well as revisions. Undated results always have their own review section.
+  const {from='',to}=summary.data,known=new Set(summary.data.sources?.map(s=>s.id)),pending=new Set(snapshot.ids);
+  let count=0;
+  for(const r of records){
+    if(r.encounterId!==snapshot.encounterId||r.data.deletedAt)continue;
+    if(r.type==='task'&&!r.data.done){
+      if(!pending.has(r.id))return true;
+      count++;
+    }else if(!known.has(r.id)&&datedOrUncertain(r,from,to))return true;
+  }
+  return count!==snapshot.ids.length;
+}
+// On-demand details only. Keep the compact review queue independent of UI rendering.
+// Missing links never expose a current row from another encounter, even for imported data.
+export function sourceDifferences(summary,records){
+  const {data,encounterId:id}=summary;
+  if(!id)return [];
+  const live=records.filter(r=>belongsToSource(r,id));
+  const available=new Map(live.map(r=>[r.id,r]));
+  let original=data.sources||[],current;
+  const pending=data.pendingTaskSnapshot;
+  if(summary.type==='brief'){
+    current=briefSnapshot(live,id).sources;
+  }else if(data.format==='wardnote-sbar/1'){
+    if(data.handoffSnapshot?.encounterId!==id)return [];
+    original=data.handoffSnapshot.records;
+    current=handoffRecords(live,id);
+  }else if(pending){
+    if(pending.encounterId!==id)return [];
+    current=live.filter(r=>r.type==='encounter'||r.type==='task'&&!r.data.done||datedOrUncertain(r,data.from||'',data.to));
+  }else{
+    // Legacy summaries can attest only to the versions of their listed sources.
+    current=original.map(s=>available.get(s.id)).filter(Boolean);
+  }
+  const before=new Set(original.map(s=>s.id)),next=new Map(current.map(s=>[s.id,s]));
+  const changes=[];
+  for(const source of original){
+    const row=available.get(source.id),matched=next.get(source.id);
+    const revised=matched&&(source.version!==row?.version||summary.type==='brief'&&JSON.stringify(source)!==JSON.stringify(matched));
+    const kind=!row?'unavailable':!matched?'removed':revised?'updated':null;
+    if(kind)changes.push({kind,row,version:source.version});
+  }
+  for(const s of current){
+    if(!before.has(s.id))changes.push({kind:'added',row:available.get(s.id)});
+  }
+  return changes;
 }
 export function composeSummary(encounter, records, from='', to='9999-12-31', labelLanguage='zh') {
   const t=text=>translate(text,labelLanguage);
   const ui=(parts,...values)=>parts.reduce((out,part,i)=>out+t(part)+(i<values.length?values[i]:''),'');
+  // Persist the exact bounds used to filter, including callers that omit optional dates.
+  from=from||encounter.data.admitted||'';
+  if(!to||to==='9999-12-31')to=dateLocal();
   const same = records.filter(r=>r.encounterId===encounter.id&&!r.data.deletedAt);
-  const clinicalDate=r=>r.type==='lab'?labSampleTime(r.data).slice(0,10):(r.data.date||String(r.createdAt||'').slice(0,10));
-  const chosen = same.filter(r=> r.type==='background' || (['note','lab','task','recording','memo'].includes(r.type) && (r.type!=='task'||r.data.done) && (r.type!=='lab'||labSampleTime(r.data)) && clinicalDate(r)>=from && clinicalDate(r)<=to));
+  const chosen = same.filter(r=>inPeriod(r,from,to));
   const undated=undatedLabs(same,encounter.id);
   // Pending work is a current snapshot, separate from the selected narrative period.
   const pending = same.filter(r=>r.type==='task'&&!r.data.done).sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
   const pendingTaskSnapshot = {encounterId:encounter.id,asOf:new Date().toISOString(),ids:pending.map(r=>r.id)};
   const taskLine = d=>ui`【${t(d.kind==='result'?'待回报':'待办')} · ${t(d.done?'已完成':'待跟进')}】${d.title}；负责人：${d.owner||t('未指定')}；期限：${d.due||t('未填')}；下一步 / 联系方式：${d.next||t('未填')}${d.outcome?'；'+t('结果 / 完成依据')+'：'+d.outcome:''}${d.done&&d.completedAt?'；'+t('完成时间')+'：'+d.completedAt:''}`;
   const labLine=d=>ui`【检查】${labSampleTime(d)||t('采样时间待核实')} ${d.name} ${d.value} ${d.unit||''}；来源：${d.source||t('未填')}；${t(d.verified&&labSampleTime(d)?'原报告已核对':'未核对原报告')}`;
-  const lines = [`${encounter.data.displayName} · ${encounter.data.caseId||t('未填住院标识')}`, ui`覆盖日期：${from||encounter.data.admitted||t('入院')} 至 ${to==='9999-12-31'?dateLocal():to}`, ''];
+  const lines = [`${encounter.data.displayName} · ${encounter.data.caseId||t('未填住院标识')}`, ui`覆盖日期：${from||t('入院')} 至 ${to}`, ''];
   for (const r of chosen.sort((a,b)=>clinicalDate(a).localeCompare(clinicalDate(b)))) {
     const d=r.data;
     if(r.type==='note') {
@@ -134,7 +206,7 @@ export function composeSummary(encounter, records, from='', to='9999-12-31', lab
   if(undated.length)lines.push(t('【时间待核实的检查】'),t('以下结果未按采样日期纳入区间；请核实原报告。'),...undated.map(r=>labLine(r.data)),'');
   lines.push(t('【当前未完成事项快照】'),`${t('截至时间（UTC）')}：${pendingTaskSnapshot.asOf}`,t('不受上述日期范围限制；交接时请核对当前状态。'));
   lines.push(...(pending.length?pending.map(r=>taskLine(r.data)):[t('没有未完成事项。')]));
-  return {text:lines.join('\n'),labelLanguage,from,to:to==='9999-12-31'?dateLocal():to,pendingTaskSnapshot,sources:[{id:encounter.id,version:encounter.version},...[...chosen,...undated,...pending].map(r=>({id:r.id,version:r.version}))],review:null};
+  return {text:lines.join('\n'),labelLanguage,from,to,pendingTaskSnapshot,sources:[{id:encounter.id,version:encounter.version},...[...chosen,...undated,...pending].map(r=>({id:r.id,version:r.version}))],review:null};
 }
 export function retentionDecision(recording, records, policy, now=Date.now()) {
   const d=recording.data;
@@ -157,9 +229,23 @@ export function clinicalRecords(records, encounterId) {
   return records.filter(r=>(r.id===encounterId||r.encounterId===encounterId)&&!['reflection','voiceDraft'].includes(r.type));
 }
 export function pendingReviews(records, encounterId=null) {
+  // Build once per call, only for reviewed summaries. Never cache across edits or account switches.
+  let groups;
+  function reviewSources(summary) {
+    if (!summary.encounterId) return records;
+    if (!groups) {
+      groups = new Map();
+      for (const row of records) {
+        const id = row.type==='encounter' ? row.id : row.encounterId;
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(row);
+      }
+    }
+    return groups.get(summary.encounterId) || [];
+  }
   return records.filter(r=>(encounterId===null||r.encounterId===encounterId)&&(
     (r.type==='note'&&!r.data.review)||
-    (r.type==='summary'&&(!r.data.review||sourcesChanged(r,records)))||
+    (r.type==='summary'&&(!r.data.review||sourcesChanged(r,reviewSources(r))))||
     (r.type==='review'&&r.data.status==='corrections'&&!records.some(x=>x.type==='resolution'&&x.encounterId===r.encounterId&&x.data.reviewId===r.id))
   ));
 }

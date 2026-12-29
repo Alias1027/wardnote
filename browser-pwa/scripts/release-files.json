@@ -117,6 +117,7 @@
   "app/tests/feedback.test.mjs",
   "app/tests/launcher-test-support.mjs",
   "app/tests/launcher-test-support.test.mjs",
+  "app/tests/load-browser.mjs",
   "app/tests/localization-browser.mjs",
   "app/tests/localization.test.mjs",
   "app/tests/navigation-browser.mjs",

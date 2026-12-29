@@ -1,4 +1,4 @@
-Note: D:\OpenAI workspace\Clinical Work\work\wardnote-android\android\app\src\main\java\org\wardnote\offline\preview\MainActivity.java uses or overrides a deprecated API.
+Note: <workspace>\Clinical Work\work\wardnote-android\android\app\src\main\java\org\wardnote\offline\preview\MainActivity.java uses or overrides a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
 Verifies
 Verified using v1 scheme (JAR signing): false
@@ -32,6 +32,6 @@ supports-screens: 'small' 'normal' 'large' 'xlarge'
 supports-any-density: 'true'
 locales: '--_--'
 densities: '160'
-Created evaluation APK: D:\OpenAI workspace\Clinical Work\work\wardnote-android\artifacts\wardnote-android-0.1.2-preview.apk
+Created evaluation APK: <workspace>\Clinical Work\work\wardnote-android\artifacts\wardnote-android-0.1.2-preview.apk
 SHA256: 81a5621619b4bb72149606f2257b51bf3d8f78d7fa3ee4d5a34e3c63809c3d31
 Keep the private signing key/password outside the delivery package. Physical-device validation remains required.

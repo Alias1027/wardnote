@@ -1,3 +1,4 @@
+import {listenForBrowser} from './browser-test-server.mjs';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync,readFileSync,readdirSync,rmSync,mkdirSync,writeFileSync } from 'node:fs';
@@ -21,9 +22,9 @@ async function request(path,method='GET',data,opts={}){
 before(async()=>{
  mkdirSync(root,{recursive:true});dir=mkdtempSync(join(root,'test-'));
  receiver=http.createServer(async(req,res)=>{let size=0;const chunks=[];for await(const c of req){size+=c.length;chunks.push(c);}received+=size;receiverBodies.push(Buffer.concat(chunks).toString());res.setHeader('Content-Type','application/json');res.end(JSON.stringify(req.url==='/asr'?{text:'患者诉：夜间咳嗽。\n查体：待医生填写。'}:{accepted:true}));});
- await new Promise(r=>receiver.listen(0,'127.0.0.1',r));const address=`http://127.0.0.1:${receiver.address().port}`;
+ await listenForBrowser(receiver);const address=`http://127.0.0.1:${receiver.address().port}`;
  app=createApp({dataDir:dir,config:{transcribeUrl:address+'/asr',exportUrl:address+'/receive'}});
- await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base=`http://127.0.0.1:${app.server.address().port}`;
+ await listenForBrowser(app.server);base=`http://127.0.0.1:${app.server.address().port}`;
 });
 after(async()=>{await app.close();await new Promise(r=>receiver.close(r));const target=resolve(dir);assert.ok(target.startsWith(root+'\\')||target.startsWith(root+'/'));rmSync(target,{recursive:true,force:true});});
 test('new vault requires setup; unauthenticated records are denied',async()=>{
@@ -241,4 +242,68 @@ test('background initialization is retry-safe and isolated by encounter',async()
  assert.equal((await request('/background','POST',{encounterId:'missing'})).res.status,404);
  assert.equal((await request('/background','POST',{encounterId:p.id},{headers:{'X-CSRF-Token':'wrong'}})).res.status,403);
  assert.equal(app.vault.list().filter(x=>x.type==='background'&&x.encounterId===p.id).length,1);
+});
+
+test('a newly filed result prevents signing an old period summary even after editing its text',async()=>{
+ const e=(await request('/records','POST',{type:'encounter',data:{displayName:'Period fixture',admitted:'2026-10-01'}})).value;
+ const params={encounterId:e.id,from:'2026-10-01',to:'2026-10-03'};
+ let s=(await request('/summaries','POST',params)).value;
+ const saved=s.data.text;
+ const lab=await request('/records','POST',{type:'lab',encounterId:e.id,data:{name:'TEST',value:'1.2',unit:'unit',sampledAt:'2026-10-02T12:00',source:'fixture'}});
+ assert.equal(lab.res.status,201);
+ assert.equal((await request('/records/'+s.id+'/verify','POST',{version:s.version})).res.status,409);
+ s=(await request('/records/'+s.id,'PUT',{version:s.version,data:{...s.data,text:saved+' edited',to:'2026-10-01'}})).value;
+ assert.equal(s.data.to,params.to);
+ assert.equal((await request('/records/'+s.id+'/verify','POST',{version:s.version})).res.status,409);
+ const refreshed=(await request('/summaries','POST',params)).value;
+ assert.match(refreshed.data.text,/TEST/);
+ assert.equal((await request('/records/'+refreshed.id+'/verify','POST',{version:refreshed.version})).res.status,200);
+});
+
+test('batch review agrees with individual source checks across admissions and after each edit',async()=>{
+ const {composeHandoff}=await import('../public/continuity.js');
+ const rows=[],summaries=[];
+ for(const id of ['a','b','c']){
+  const e={id,type:'encounter',version:1,createdAt:'2026-10-01T00:00:00Z',data:{displayName:id,admitted:'2026-10-01'}};
+  const n={id:id+'n',type:'note',encounterId:id,version:1,createdAt:'2026-10-02T00:00:00Z',data:{kind:'daily',date:'2026-10-02',fields:{course:'original'},problems:[],review:{}}};
+  rows.push(e,n);
+  for(const data of [composeSummary(e,rows,'2026-10-01','2026-10-02'),composeHandoff(e,rows)]){
+   const s={id:id+summaries.length,type:'summary',encounterId:id,version:1,data:{...data,review:{}}};
+   summaries.push(s);rows.push(s);
+  }
+ }
+ const check=()=>{
+  for(const id of [null,'a','b','c']){
+   const expected=summaries.filter(s=>(!id||s.encounterId===id)&&sourcesChanged(s,rows));
+   assert.deepEqual(pendingReviews(rows,id),expected);
+  }
+ };
+ check();assert.deepEqual(pendingReviews(rows),[]);
+ rows.find(r=>r.id==='an').version++;check();
+ rows.push({id:'lab',type:'lab',version:1,encounterId:'b',data:{sampledAt:'2026-10-02'}});check();
+ assert.equal(pendingReviews(rows).length,4);assert.equal(pendingReviews(rows,'c').length,0);
+ rows.find(r=>r.id==='c').version++;check();assert.equal(pendingReviews(rows).length,6);
+});
+
+test('vault codec preserves legacy Base64 and partial buffers in native and fallback environments',async()=>{
+ const {b64,unb64}=await import('../public/offline-store.js');
+ const bytes=Uint8Array.from({length:65545},(_,i)=>(i*127+3)%256);
+ function verify(){
+  for(const n of [0,1,2,3,31,32,32767,32768,32769,65540]){
+   const slice=bytes.subarray(3,n+3),legacy=Buffer.from(slice).toString('base64');
+   assert.equal(b64(slice),legacy);
+   assert.deepEqual(unb64(legacy),slice);
+  }
+  assert.throws(()=>unb64('!invalid!'));
+ }
+ verify();
+ // Older WebViews have neither method. Always exercise the fallback too.
+ const owner=Uint8Array.prototype,from=Object.getOwnPropertyDescriptor(Uint8Array,'fromBase64'),to=Object.getOwnPropertyDescriptor(owner,'toBase64');
+ try{
+  delete Uint8Array.fromBase64;delete owner.toBase64;
+  verify();
+ }finally{
+  if(from)Object.defineProperty(Uint8Array,'fromBase64',from);
+  if(to)Object.defineProperty(owner,'toBase64',to);
+ }
 });

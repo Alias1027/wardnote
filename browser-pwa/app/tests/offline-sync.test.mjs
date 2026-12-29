@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,rmSync,readFileSync} from 'node:fs';
@@ -41,15 +42,15 @@ test('a new sync service discards staging that cannot survive the previous proce
  syncService(v);assert.equal(v.db.prepare('SELECT COUNT(*) AS n FROM sync_audio').get().n,0);assert.equal(v.get(a.id),null);
 }));
 test('authorization outbox stays encrypted, separates modes and retries without resending accepted events',()=>fixture(async(v,dir)=>{
- let accepts=false;const received=[];const relay=http.createServer(async(req,res)=>{let raw='';for await(const c of req)raw+=c;received.push({headers:req.headers,payload:JSON.parse(raw)});res.writeHead(accepts?202:503);res.end();});await new Promise(r=>relay.listen(0,'127.0.0.1',r));
+ let accepts=false;const received=[];const relay=http.createServer(async(req,res)=>{let raw='';for await(const c of req)raw+=c;received.push({headers:req.headers,payload:JSON.parse(raw)});res.writeHead(accepts?202:503);res.end();});await listenForBrowser(relay);
  try{const service=authorizationService(v,'personal',{authorizationDestinations:[{id:'email',kind:'email',recipient:'synthetic@example.invalid',url:`http://127.0.0.1:${relay.address().port}/notify`}]});const event={id:randomUUID(),accountId:randomUUID(),mode:'personal',method:'password',outcome:'allowed',time:new Date().toISOString(),password:'NEVER_SEND',patient:'NEVER_SEND'};
   assert.equal((await service.submit([event])).receipts[0].state,'pending');assert.equal(JSON.stringify(received).includes('NEVER_SEND'),false);accepts=true;assert.equal((await service.submit([event])).receipts[0].state,'accepted');assert.equal(received.length,2);await service.submit([event]);assert.equal(received.length,2);assert.equal(received[0].headers['idempotency-key'],received[1].headers['idempotency-key']);assert.equal(readFileSync(join(dir,'wardnote.db')).includes(Buffer.from('synthetic@example.invalid')),false);
   await assert.rejects(service.submit([{...event,mode:'institution'}]));await assert.rejects(service.submit([{...event,outcome:'denied'}]),/冲突/);
  }finally{await new Promise(r=>relay.close(r));}
 }));
 test('two server modes have independent credentials, records, authorization destinations and connection gates',async()=>{
- const deliveries=[];const receiver=http.createServer(async(req,res)=>{let raw='';for await(const c of req)raw+=c;deliveries.push({path:req.url,body:JSON.parse(raw)});res.writeHead(202);res.end();});await new Promise(r=>receiver.listen(0,'127.0.0.1',r));const endpoint=`http://127.0.0.1:${receiver.address().port}`;
- const dir=mkdtempSync(join(work,'account-unit-')),app=createApp({dataDir:dir,config:{accountModes:Object.fromEntries(['personal','institution'].map(mode=>[mode,{authorizationDestinations:[{id:mode,kind:'api',url:endpoint+'/'+mode}]}]))}});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${app.server.address().port}`;
+ const deliveries=[];const receiver=http.createServer(async(req,res)=>{let raw='';for await(const c of req)raw+=c;deliveries.push({path:req.url,body:JSON.parse(raw)});res.writeHead(202);res.end();});await listenForBrowser(receiver);const endpoint=`http://127.0.0.1:${receiver.address().port}`;
+ const dir=mkdtempSync(join(work,'account-unit-')),app=createApp({dataDir:dir,config:{accountModes:Object.fromEntries(['personal','institution'].map(mode=>[mode,{authorizationDestinations:[{id:mode,kind:'api',url:endpoint+'/'+mode}]}]))}});await listenForBrowser(app.server);const base=`http://127.0.0.1:${app.server.address().port}`;
  const request=async(mode,path,data,session)=>{const r=await fetch(`${base}/api${mode==='institution'?'/institution':''}${path}`,{method:data?'POST':'GET',headers:{Origin:base,'Content-Type':'application/json',...(session?{Cookie:session.cookie,'X-CSRF-Token':session.csrf}:{})},body:data?JSON.stringify(data):undefined});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};};
  try{const p=await request('personal','/setup',{password:'personal-network-pass',clinician:'P'}),i=await request('institution','/setup',{password:'institution-network-pass',clinician:'I'});const ps={cookie:p.cookie,csrf:p.body.csrf},is={cookie:i.cookie,csrf:i.body.csrf};
  assert.equal((await request('personal','/sync/census',null,ps)).status,403);assert.equal((await request('institution','/login',{password:'personal-network-pass'})).status,401);assert.equal((await request('institution','/records',null,ps)).status,401);

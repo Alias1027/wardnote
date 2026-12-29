@@ -24,8 +24,73 @@ try{
  const other=await seed(page,'note',b.id,{...blankNote(),fields:{course:'FOREIGN_SOURCE'},problems:[]});
  const task=await seed(page,'task',a.id,{title:'Review culture',kind:'result',owner:'Owner A',due:dateLocal()+'T18:00',next:'Check original result before action',done:false});
  await seed(page,'task',a.id,{title:'Completed task',done:true});await seed(page,'task',b.id,{title:'FOREIGN_TASK',done:false});
- await reloadAndUnlock(page,password);await page.locator('[data-patient-entry][data-id="'+a.id+'"]').click();
+ await reloadAndUnlock(page,password);
+ for(const width of [320,390,680,820,1024,1440]){
+  await page.setViewportSize({width,height:850});
+  assert.ok(await page.locator('.census-wrap').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'All census fields fit at '+width);
+  const menu=page.locator('.mobile-menu');
+  assert.equal(await menu.isVisible(),width<=940);
+  if(width<=940){
+   await menu.click();assert.equal(await menu.getAttribute('aria-expanded'),'true');
+   assert.ok(await page.locator('.sidebar.open .nav-item.active').isVisible());
+   await page.keyboard.press('Escape');assert.equal(await menu.getAttribute('aria-expanded'),'false');
+   assert.ok(await menu.evaluate(b=>document.activeElement===b));
+  }
+ }
+ const search=page.locator('#patient-search');
+ await search.fill('not-a-bed');assert.ok(await page.locator('#census-no-match').isVisible());
+ await search.fill(' DEMO-A ');assert.equal(await page.locator('.census tbody tr:visible').count(),1);
+ await search.clear();assert.equal(await page.locator('.census tbody tr:visible').count(),2);
+ mark('Responsive census keeps all columns and filtering, with a keyboard-operable drawer');
+ await page.setViewportSize({width:1366,height:1000});await page.locator('[data-patient-entry][data-id="'+a.id+'"]').click();
+ assert.ok(await page.locator('.safety-strip').evaluate(n=>Boolean(n.compareDocumentPosition(document.querySelector('#patient-brief'))&Node.DOCUMENT_POSITION_FOLLOWING)));
  const nav=()=>page.locator('.patient-navigation');
+ // Back waits for durable storage and must not rebuild the outgoing patient's brief.
+ await page.evaluate(()=>{
+  const observer=new MutationObserver(batch=>{
+   for(const row of batch)for(const node of row.addedNodes)if(node.id==='patient-brief')window.briefPaints++;
+  });
+  window.briefPaints=0;observer.observe(document.querySelector('.patient-banner'),{childList:true,subtree:true});
+ });
+ await page.locator('textarea[data-record="'+n.id+'"][data-path="fields.course"]').fill('Confirmed before returning');
+ await nav().locator('[data-action=back]').click();
+ await page.locator('.census').waitFor();
+ assert.equal((await localJson(page,'/records')).records.find(x=>x.id===n.id).data.fields.course,'Confirmed before returning');
+ assert.equal(await page.evaluate(()=>window.briefPaints),0,'no obsolete patient card repaint on back');
+ await page.locator('[data-patient-entry][data-id="'+a.id+'"]').click();
+ assert.equal(await page.locator('textarea[data-record="'+n.id+'"][data-path="fields.course"]').inputValue(),'Confirmed before returning');
+ mark('Returning to the census waits for durable edits without rebuilding the outgoing brief');
+ await failDeviceWrites(page,true);
+ const course=page.locator('textarea[data-record="'+n.id+'"][data-path="fields.course"]');
+ await course.fill('Retry return');
+ await nav().locator('[data-action=back]').click();
+ await page.waitForFunction(()=>document.querySelector('.save-state')?.textContent.includes('保存未完成'));
+ assert.equal(await course.inputValue(),'Retry return');
+ assert.equal((await localRecord(page,n.id)).data.fields.course,'Confirmed before returning');
+ await failDeviceWrites(page,false);
+ await nav().locator('[data-action=back]').click();
+ await page.locator('.census').waitFor();
+ assert.equal((await localRecord(page,n.id)).data.fields.course,'Retry return');
+ await page.locator('[data-patient-entry][data-id="'+a.id+'"]').click();
+ mark('A failed return stays on the patient and a successful retry persists the edit');
+ // A second keystroke can land while IndexedDB is committing the first edit.
+ await page.evaluate(async()=>{
+  const {device}=await import('/offline-api.js'),original=device.write;
+  device.write=async function(...args){
+   device.write=original;
+   await new Promise(release=>{window.finishSave=release;});
+   return original.apply(this,args);
+  };
+ });
+ await course.fill('In flight');
+ await nav().locator('[data-action=back]').click();
+ await page.waitForFunction(()=>typeof window.finishSave==='function');
+ await course.fill('Second edit during commit');
+ await page.evaluate(()=>window.finishSave());
+ await page.locator('.census').waitFor();
+ assert.equal((await localRecord(page,n.id)).data.fields.course,'Second edit during commit');
+ await page.locator('[data-patient-entry][data-id="'+a.id+'"]').click();
+ mark('The last keystroke during a pending write is on disk before the dashboard reopens');
  assert.equal(await nav().getByText('上一位患者',{exact:true}).isDisabled(),true);assert.equal(await nav().getByText('下一位患者',{exact:true}).getAttribute('data-id'),b.id);
  await page.locator('[data-action=patient-list]').click();assert.deepEqual(await page.locator('.patient-switch-entry').evaluateAll(es=>es.map(e=>e.dataset.id)),[a.id,b.id]);await page.locator('#patient-switch-search').fill('demo-b');assert.equal(await page.locator('.patient-switch-entry:visible').count(),1);assert.equal(await page.locator('.patient-switch-entry:visible').getAttribute('data-id'),b.id);await page.locator('#patient-switch-search').fill('missing');assert.equal(await page.locator('#patient-switch-empty').isVisible(),true);await page.locator('#modal [data-action=close-modal]').first().click();mark('在院患者按床位排序，出院患者不混入；标识搜索和空结果明确');
  await page.locator('textarea[data-record="'+n.id+'"][data-path="fields.course"]').fill('Saved before patient switch');await nav().getByText('下一位患者',{exact:true}).click();await page.locator('.patient-banner h1').filter({hasText:'Synthetic Beta'}).waitFor();assert.equal((await localRecord(page,n.id)).data.fields.course,'Saved before patient switch');assert.equal(await page.locator('#note-select').inputValue(),other.id);assert.ok(!(await page.locator('.content').innerText()).includes('Review culture'));await nav().getByText('上一位患者',{exact:true}).click();mark('切换前保存草稿，患者上下文、记录及待办保持隔离');

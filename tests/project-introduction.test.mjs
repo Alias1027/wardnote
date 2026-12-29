@@ -32,14 +32,21 @@ test('rendered optional policy text is escaped and unknown locale uses English',
  assert.equal(projectIntroductionHTML('unknown'),projectIntroductionHTML('en'));
 });
 
-test('browser and Android introductions have identical text across checkout line endings and the new resource is cached',()=>{
+test('browser and Android introductions have identical text across checkout line endings and the new resource is cached',async()=>{
  const root=new URL('../',import.meta.url),read=p=>readFileSync(new URL(p,root),'utf8').replace(/\r\n/g,'\n');
  assert.equal(read('web/project-introduction.js'),read('browser-pwa/app/public/project-introduction.js'));
  const webVersion=JSON.parse(read('browser-pwa/app/package.json')).version;
- assert.ok(read('browser-pwa/app/public/sw.js').startsWith("const CACHE='wardnote-shell-v"+webVersion+"-r1';"));
+ const {UI_REVISION}=await import('../browser-pwa/app/public/domain.js');
+ assert.match(UI_REVISION,/^r[1-9][0-9]*$/);
+ assert.ok(read('browser-pwa/app/public/sw.js').startsWith("const CACHE='wardnote-shell-v"+webVersion+"-"+UI_REVISION+"';"));
  assert.ok(read('browser-pwa/app/public/sw.js').includes("'/project-introduction.js'"));
  const androidVersion=JSON.parse(read('package.json')).version;
- assert.ok(read('web/android-platform.js').includes('Android '+androidVersion+' · Web '+webVersion+' r1'));
+ const {updateEntryHTML,easyStartHTML,ANDROID_VERSION}=await import('../web/android-platform.js');
+ assert.equal(ANDROID_VERSION,androidVersion);
+ assert.ok(easyStartHTML().includes(androidVersion));
+ assert.ok(updateEntryHTML().includes('Android '+androidVersion+' · Web '+webVersion+' '+UI_REVISION));
+ const versions=[...read('web/android-platform.js').matchAll(/\b\d+\.\d+\.\d+-preview\b/g),...read('web/app.js').matchAll(/\b\d+\.\d+\.\d+-preview\b/g)].map(m=>m[0]);
+ assert.deepEqual([...new Set(versions)],[androidVersion]);
  for(const prefix of ['web','browser-pwa/app/public'])assert.ok(read(prefix+'/app.js').includes('return projectIntroductionHTML(language(),'));
 });
 

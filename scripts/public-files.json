@@ -1,8 +1,9 @@
 {
   "format": "wardnote-public-files-v1",
-  "version": "0.1.6-preview",
-  "publicationRevision": "source-maintenance-20261107",
-  "scope": "Source maintenance after v0.6.17-preview.1; runtime versions and published assets unchanged",
+  "version": "0.1.7-preview",
+  "uiRevision": "r6",
+  "publicationRevision": "v0.6.17-preview.2",
+  "scope": "Web UI r6 and Android 0.1.7-preview. Includes historical validation records for their original versions.",
   "files": [
     ".github/ISSUE_TEMPLATE/bug.yml",
     ".github/ISSUE_TEMPLATE/config.yml",
@@ -148,6 +149,7 @@
     "browser-pwa/app/tests/feedback.test.mjs",
     "browser-pwa/app/tests/launcher-test-support.mjs",
     "browser-pwa/app/tests/launcher-test-support.test.mjs",
+    "browser-pwa/app/tests/load-browser.mjs",
     "browser-pwa/app/tests/localization-browser.mjs",
     "browser-pwa/app/tests/localization.test.mjs",
     "browser-pwa/app/tests/navigation-browser.mjs",

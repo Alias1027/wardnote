@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -17,7 +18,7 @@ test('disabled text adapters do not call a service; status excludes credentials'
 test('compatible adapters constrain responses, preserve the source, and reject invalid or truncated output',async()=>{
  let requestBody,mode='valid';
  const service=http.createServer(async(req,res)=>{let body='';for await(const c of req)body+=c;requestBody=JSON.parse(body);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{finish_reason:mode==='truncated'?'length':'stop',message:{content:JSON.stringify(mode==='invalid'?{proposals:[{section:'diagnosis-injection',text:'bad'}]}:{proposals:[{section:'course',text:'No chest pain; onset uncertain.',quotes:[requestBody.messages[1].content]}]})}}]}));});
- await new Promise(r=>service.listen(0,'127.0.0.1',r));
+ await listenForBrowser(service);
  try{for(const provider of ['openai','deepseek','doubao','qwen','custom']){
  const config={llm:{enabled:true,provider,baseUrl:`http://127.0.0.1:${service.address().port}/v1`,model:'test-model'}};
  const result=await modelDraft({text:'患者否认胸痛；起病时间待核实。',language:'en'},config);
@@ -30,7 +31,7 @@ test('compatible adapters constrain responses, preserve the source, and reject i
  }}finally{await new Promise(r=>service.close(r));}
 });
 test('voice insertion is patient-scoped, versioned, atomic and cannot be repeated; private drafts stay out of clinical exports',async()=>{
- const root=resolve(import.meta.dirname,'../../work');mkdirSync(root,{recursive:true});const dir=mkdtempSync(join(root,'assistance-test-')),app=createApp({dataDir:dir});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${app.server.address().port}`;let cookie='',csrf='';
+ const root=resolve(import.meta.dirname,'../../work');mkdirSync(root,{recursive:true});const dir=mkdtempSync(join(root,'assistance-test-')),app=createApp({dataDir:dir});await listenForBrowser(app.server);const base=`http://127.0.0.1:${app.server.address().port}`;let cookie='',csrf='';
  const req=async(path,data)=>{const res=await fetch(base+'/api'+path,{method:'POST',headers:{Origin:base,'Content-Type':'application/json',Cookie:cookie,'X-CSRF-Token':csrf},body:JSON.stringify(data)});return {res,data:await res.json()};};
  try{const setup=await req('/setup',{password:'fictional-test-password',clinician:'Fixture'});csrf=setup.data.csrf;cookie=setup.res.headers.get('set-cookie').split(';')[0];
  const e=app.vault.create('encounter','',{displayName:'Fixture',admitted:'2026-10-01',acuity:'serious'}),other=app.vault.create('encounter','',{displayName:'Other',admitted:'2026-10-01'});

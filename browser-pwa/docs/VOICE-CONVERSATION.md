@@ -2,6 +2,8 @@
 
 本轮新增于 **Web 0.6.15 UI r3 / Android 0.1.4-preview**。它改进转写后的整理与核对，不承诺自动判断闲聊的临床价值，也没有增加实时 ASR、说话人身份认证或离线识别引擎。
 
+**2026-11-15 复核：当前 Web/PWA 0.6.17 UI r1 / Android 0.1.6-preview 已保留此功能。** 本轮补充八语言混合对话、完整录音回听及加密备份恢复的自动回归；不重复增加入口，不改变运行版本或重发历史安装包。使用入口为患者页面的“语音 → 整理模式”，两个选项共用原有浮窗。
+
 ## 使用方式
 
 1. **医生口述**：沿用明确标题分区，如“备忘：”“现病史：”。旧草稿缺少模式字段时仍按此模式处理。
@@ -34,6 +36,8 @@
 
 Added in **Web 0.6.15 UI r3 / Android 0.1.4-preview**. This improves review of an existing transcript. It does not introduce real-time ASR, authenticated speaker identification, an offline speech engine, or validated assessment of clinical relevance.
 
+**Rechecked on 15 November 2026 against Web/PWA 0.6.17 UI r1 and Android 0.1.6-preview.** These versions already retain both modes. This maintenance adds regression coverage for mixed utterances in eight languages, complete-recording playback and encrypted backup restoration. It adds no extra entry point, changes no runtime version and republishes no historical installer. Open the patient's **Voice → Input mode** control; both modes share the existing floating panel.
+
 - **Clinician dictation** keeps explicit-heading routing. Existing drafts without a mode retain this behavior.
 - **Clinical conversation** separates local text at line breaks and holds every utterance for review. A small, exact phrase list can flag possible greetings; all other material remains context to review. Unlabelled speech is not assigned an invented speaker. Long inputs retain their tail in a combined excerpt.
 - To use a held excerpt, move it to candidates, choose a destination, edit if needed, and explicitly check it. Moving it does not approve it. Editing or changing its destination clears its check.
@@ -43,3 +47,17 @@ Added in **Web 0.6.15 UI r3 / Android 0.1.4-preview**. This improves review of a
 - Playback uses service-provided timestamps only when they match the unchanged source; otherwise play the whole recording. Speaker A/B labels are not authenticated identities.
 - All eight interfaces share the workflow. Android remains offline with system-recorder/import support and no new network permission. Online ASR/model use in the browser requires existing configuration, connection authorization and submission confirmation. Sending a full recording or transcript sends its small talk too, even if omitted from the final note.
 - Synthetic tests and desktop browser checks do not validate real ASR, accents, dialects, physical devices, native clinical-language quality or clinical effectiveness. Those remain future feedback items.
+
+## 2026-11-15 模拟测试范围 / Synthetic test coverage
+
+新增测试覆盖中文、英语、西班牙语、法语、俄语、阿拉伯语、印地语、乌尔都语中的短问候及含临床线索的混合句，检查原文和未核对状态完整保留。模拟内容包括独居、交通或药费障碍、家族疾病、医生自述、条件性计划、否定和剂量不确定性。它们是测试输入，不是临床事实或翻译质量认证。
+
+Eight-language fixtures pair short greetings with utterances containing clinical context. Assertions preserve the exact original text and unchecked state. Scenarios cover living alone, transport or medication costs, illness in relatives, clinician self-disclosure, conditional plans, negation and uncertain doses. These are synthetic fixtures, not clinical findings or certification of translation quality.
+
+浏览器检查使用合成静音 WAV 和预置的虚构转写，不调用真实麦克风、外部 ASR 或文本模型。疑似寒暄可以回听完整录音；核对、模式切换、编辑工作转写和独立账号备份恢复前后，检查完整音频的 SHA-256、录音元数据及保存的原始转写一致。八语言回看按钮、原文、手机宽度及阿拉伯语／乌尔都语方向同时检查。
+
+The browser fixture uses generated silent WAV bytes and a supplied fictional transcript, without a real microphone, external ASR or text model. It checks complete-recording playback for held greetings and compares the full audio SHA-256, recording metadata and saved original transcript across review, mode changes, working-transcript edits and restoration into a separate account. It also checks eight-language review controls, unchanged source text, mobile widths and Arabic/Urdu direction.
+
+可复现入口：在 `app/` 下运行 `node --test tests/conversation.test.mjs` 和 `node tests/conversation-browser.mjs`。浏览器测试沿用项目 Playwright 配置，只访问隔离的本机测试服务。模拟成功不代表识别准确率、自动闲聊判断或真实临床有效性已验证；这些继续留待发布后临床工作者反馈。
+
+Reproduce from `app/` with `node --test tests/conversation.test.mjs` and `node tests/conversation-browser.mjs`. Browser checks use the project's Playwright setup and an isolated loopback test service. Passing these checks does not establish ASR accuracy, reliable automatic assessment of small talk or clinical effectiveness; those remain post-release clinician feedback items.

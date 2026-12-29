@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {routeCandidates,routeTargets,routingSnapshot,planVoiceRoute} from '../public/voice-routing.js';
-import {SCHEMAS,blankNote} from '../public/domain.js';
+import {routeCandidates,routeTargets,routingSnapshot,planVoiceRoute,chooseVoiceDay,voiceDayState} from '../public/voice-routing.js';
+import {SCHEMAS,blankNote,dateLocal} from '../public/domain.js';
 import {translate} from '../public/locale-core.js';
 import {languageCodes} from '../public/languages.js';
-const date='2026-10-18',at=date+'T12:00:00Z';
+const date=dateLocal(),at=date+'T12:00:00Z';
 const record=(id,type,data,encounterId='e')=>({id,type,data,encounterId,version:1,createdAt:at,updatedAt:at});
 const encounter=()=>record('e','encounter',{displayName:'Fictional',admitted:date},'');
 function fixture(text,noteId='',rest=[]){const records=[encounter(),...rest],draft=record('d','voiceDraft',{text,language:'original',noteId,proposals:routeCandidates(text,rest.find(r=>r.id===noteId)?.data.kind||'daily').map(p=>({...p,use:true})),candidateSource:{...routingSnapshot(records,'e',noteId,date),text,language:'original',sourceId:null,sourceVersion:null}});return {records:[...records,draft],draft};}
@@ -45,4 +45,54 @@ test('cross-patient target/source, invented quotes and unchecked content cannot 
 });
 test('memo provenance retains original recording and exact source while correcting candidate text',()=>{
  const f=fixture('备忘：无胸痛');const audio=record('a','recording',{transcript:f.draft.data.text,title:'Original',duration:2,finalized:true});f.records.push(audio);Object.assign(f.draft.data,{sourceId:'a',sourceVersion:1});Object.assign(f.draft.data.candidateSource,{sourceId:'a',sourceVersion:1});f.draft.data.proposals[0].text='无胸痛，已回听核对';const p=planVoiceRoute(f.records,f.draft,1,'Test');assert.equal(p.changes[0].data.voiceSource.transcript,'备忘：无胸痛');assert.equal(p.changes[0].data.assistance[0].evidence[0].quotes[0],'备忘：无胸痛');assert.equal(audio.version,1);
+});
+
+test('auto routing follows the new round after a late edit and refuses an obsolete reviewed destination',()=>{
+ const older={...record('older','note',{...blankNote(),date}),createdAt:date+'T08:00:00Z',updatedAt:date+'T15:00:00Z'};
+ const newer={...record('newer','note',{...blankNote(),date}),createdAt:date+'T11:00:00Z'};
+ const f=fixture('病程：核对原文','',[newer,older]);
+ assert.equal(planVoiceRoute(f.records,f.draft,1,'Test').changes[0].id,newer.id);
+ f.draft.data.candidateSource.targets.daily={id:older.id,version:1};
+ assert.throws(()=>planVoiceRoute(f.records,f.draft,1,'Test'),/记录已变化/);
+ const manual=fixture('病程：补充原文',older.id,[newer,older]);
+ assert.equal(planVoiceRoute(manual.records,manual.draft,1,'Test').changes[0].id,older.id);
+});
+
+test('midnight blocks yesterday, both choices preserve corrections and require fresh review',()=>{
+ const yesterday='2001-01-01',prior=record('old','note',{...blankNote(),date:yesterday}),first=record('today1','note',blankNote()),last={...record('today2','note',blankNote()),createdAt:date+'T15:00:00Z'};
+ const {records,draft}=fixture('病程：对照原文',prior.id,[prior,first,last,record('foreign','note',blankNote(),'other')]);
+ Object.assign(draft.data.candidateSource,routingSnapshot(records,'e',prior.id,yesterday));
+ draft.data.proposals[0].text='手动校订';
+ const before=structuredClone(records);
+ assert.throws(()=>planVoiceRoute(records,draft,1,'Test'),/跨日/);
+ for(const move of [false,true]){
+  const updated={...draft,data:chooseVoiceDay(records,draft,move)};
+  assert.equal(updated.data.noteId,move?last.id:prior.id);
+  assert.equal(updated.data.proposals[0].text,'手动校订');
+  assert.equal(updated.data.proposals[0].use,false);
+  assert.equal(voiceDayState(records,updated,'2999-12-31').required,true);
+  assert.throws(()=>planVoiceRoute(records,updated,1,'Test'),/勾选/);
+  updated.data.proposals[0].use=true;
+  const plan=planVoiceRoute(records,updated,1,'Test');
+  assert.equal(plan.changes[0].id,updated.data.noteId);
+  assert.equal(plan.changes[0].data.fields.course,'手动校订');
+  assert.equal(plan.draftData.dayChoice,null);
+ }
+ assert.deepEqual(records,before);
+});
+test('old automatic draft without a note does not create anything until items are rechecked',()=>{
+ const {records,draft}=fixture('病程：对照原文'),past='2001-01-01';
+ draft.data.candidateSource.date=past;
+ assert.throws(()=>planVoiceRoute(records,draft,1,'Test'),/跨日/);
+ for(const move of [false,true]){
+  const updated={...draft,data:chooseVoiceDay(records,draft,move)};
+  assert.throws(()=>planVoiceRoute(records,updated,1,'Test'),/勾选/);
+  updated.data.proposals[0].use=true;
+  const changes=planVoiceRoute(records,updated,1,'Test').changes;
+  assert.equal(changes.length,1);assert.equal(changes[0].data.date,move?date:past);
+  assert.equal(records.filter(r=>r.type==='note').length,0);
+ }
+ const restored={...draft,updatedAt:past+'T12:00:00',data:{...draft.data,candidateSource:null,proposals:[]}};
+ assert.equal(voiceDayState(records,restored).date,past);assert.equal(voiceDayState(records,restored).required,true);
+ for(const code of languageCodes.filter(c=>c!=='zh'))for(const label of ['请先确认跨日草稿的目标日期','保留原目标','改选今天','选择后请重新勾选，核对后才写入。'])assert.doesNotMatch(translate(label,code),/[\u3400-\u9fff]/);
 });

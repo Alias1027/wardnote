@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 export default {
+  "仅有日期": "Solo fecha",
+  "未注明时区": "Sin zona horaria",
+  "已注明时区": "Con zona horaria",
   "重新下载更新": "Volver a descargar la actualización",
   "正在重新下载程序文件…": "Descargando de nuevo los archivos del programa…",
   "检查更新": "Buscar actualizaciones",
@@ -1220,5 +1223,21 @@ export default {
   "保留现有关联": "Conservar el vínculo actual",
   "关联临床问题（选填）": "Vincular un problema clínico (opcional)",
   "手动选择对应问题；不按名称自动匹配。": "Seleccione manualmente el problema correspondiente. Los nombres no se emparejan automáticamente.",
-  "关联问题格式或患者归属不正确": "El vínculo con el problema no es válido o pertenece a otro paciente."
+  "关联问题格式或患者归属不正确": "El vínculo con el problema no es válido o pertenece a otro paciente.",
+  "请先确认跨日草稿的目标日期": "Confirme la fecha de este borrador",
+  "保留原目标": "Mantener el destino original",
+  "改选今天": "Usar hoy",
+  "选择后请重新勾选，核对后才写入。": "Vuelva a marcar los elementos. Solo se añadirán tras su confirmación.",
+  "查看来源变化": "Ver cambios en las fuentes",
+  "已移出当前来源范围": "Fuera del alcance actual",
+  "恢复预检": "Comprobación previa",
+  "正在核验，尚未写入资料。": "Comprobando la copia. No se han guardado datos.",
+  "确认后才会新建账号并写入资料。": "La cuenta y sus datos solo se guardarán cuando confirme.",
+  "确认恢复": "Confirmar restauración",
+  "未选齐分卷": "Faltan partes",
+  "分卷校验失败": "Partes no verificadas",
+  "预计所需空间": "Espacio necesario estimado",
+  "估计空间不足，未开始恢复。": "El espacio estimado es insuficiente. No se inició la restauración.",
+  "可用空间未知，恢复时仍可能失败。": "Se desconoce el espacio libre. La restauración podría fallar.",
+  "目标账号已存在，请改用新账号。": "Esta cuenta ya existe. Elija otro nombre de cuenta."
 };

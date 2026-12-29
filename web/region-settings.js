@@ -7,11 +7,21 @@ const orders=Object.freeze({ymd:['year','month','day'],dmy:['day','month','year'
 function browserStorage(){try{return globalThis.localStorage;}catch{return null;}}
 export function validTimeZone(value){if(value==='device')return true;if(typeof value!=='string'||!value||value.length>128)return false;try{new Intl.DateTimeFormat('en',{timeZone:value}).format(0);return true;}catch{return false;}}
 export function validateRegionPreferences(value){
- if(!value||typeof value!=='object'||Array.isArray(value)||!Object.hasOwn(orders,value.dateOrder)||!validTimeZone(value.timeZone)||!['locale','latn'].includes(value.numbering)||!['A4','Letter'].includes(value.paper))throw new Error('地区显示设置无效。');
+ if(!value||typeof value!=='object'||Array.isArray(value)||typeof value.dateOrder!=='string'||!Object.hasOwn(orders,value.dateOrder)||!validTimeZone(value.timeZone)||!['locale','latn'].includes(value.numbering)||!['A4','Letter'].includes(value.paper))throw new Error('地区显示设置无效。');
  return Object.freeze({dateOrder:value.dateOrder,timeZone:value.timeZone,numbering:value.numbering,paper:value.paper});
 }
+// Only the last validated display preferences. Read storage on every call so a
+// change in another tab, blocked storage or a deletion is visible immediately.
+let lastRegion;
 export function regionPreferences(storage=browserStorage()){
- try{const raw=storage?.getItem(REGION_KEY);return raw?validateRegionPreferences(JSON.parse(raw)):REGION_DEFAULTS;}catch{return REGION_DEFAULTS;}
+ try{
+  const raw=storage?.getItem(REGION_KEY);
+  if(!raw)return REGION_DEFAULTS;
+  if(raw===lastRegion?.raw)return lastRegion.value;
+  const value=validateRegionPreferences(JSON.parse(raw));
+  lastRegion={raw,value};
+  return value;
+ }catch{return REGION_DEFAULTS;}
 }
 export function saveRegionPreferences(changes,storage=browserStorage()){
  const value=validateRegionPreferences({...regionPreferences(storage),...changes});

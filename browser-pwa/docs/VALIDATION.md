@@ -2,6 +2,20 @@
 
 Pre-release **0.6.17 UI r1 / v0.6.17-preview.1** · 2026-11-06. 200 core tests (including 8 Windows launcher checks) and 345 browser checks across 25 suites passed locally; see VALIDATION-RESULTS.json. The dated results below remain historical evidence.
 
+## 工作台回归 / Dashboard regression · UI r4
+
+本轮沿用 r3 的六组负载脚本，不把耗时阈值作为自动测试的通过标准。已绑定的本机账号正常登录时，解锁和工作台加载各读一次加密状态，不重复绑定或重写临床记录。核验同日多次查房、未完成待办的原有顺序、已出院患者的显示范围、旧备份及原声。保存失败时保留未提交文字，成功后才返回列表。使用临时索引，不跨患者、页面或账号缓存解密快照。
+
+Run both builds separately on the same browser using the unchanged r3 workload below. Timings are observations. Regression checks enforce a fresh read after unlock, no clinical rewrite on a bound login, the original same-day review and task order, legacy backup compatibility and a durable save before returning to the list. Failed writes leave the draft open for retry. Each render builds its own index.
+
+## 本机负载模拟 / Local workload simulation · UI r3–r4
+
+在已安装 Playwright 和 Chromium 的测试环境，从 Web 项目的 app 目录执行 npm run test:workload，也可用 NOTE_BROWSER 指定本机 Edge。脚本使用独立临时浏览器配置与回环服务，无需登录真实账号。结果写入 work/qa/synthetic-workload.json。该命令独立于常规浏览器回归，不在临床工作页面显示。
+
+模拟 10 人 × 7 天、20 人 × 30 天和 20 人 × 90 天。每组各运行一次正常速度和一次页面 CPU 4 倍降速。每位患者每天一条查房、一条化验，最后一日待核对。首次装载后断网，沿用相同缓存冷启浏览器进程 5 次，分别计时打开和登录。逐床检查最新记录、编辑并返回工作台，随后逐项核对保存内容。对同一分卷备份做 5 次独立目标账号预检和完整恢复，比较规范化状态摘要。报告为毫秒，中位数与第 95 百分位采用最近秩，5 次样本的第 95 百分位就是最大值。页面 CPU 限制不模拟设备内存、磁盘、系统录音器或整台设备重启，耗时含自动化等待。音频完整性另由备份、更新及 Android 主机测试覆盖。
+
+Run npm run test:workload in the Web app directory with Playwright and Chromium installed, optionally setting NOTE_BROWSER to Edge. This opt-in check uses synthetic data, separate profiles and a loopback service. Results are written to work/qa/synthetic-workload.json. Each 10 × 7, 20 × 30 and 20 × 90 patient-day cohort runs at native speed and at 4× page CPU slowdown. Timings cover five offline browser launches with a retained cache, five sign-ins, opening and editing each patient's latest note, then five read-only checks and restores into fresh accounts. Restored state is compared after normalizing the destination username. Nearest-rank p50 and p95 are in milliseconds, including automation overhead. With five samples p95 is the maximum. This simulates tab CPU constraints only. Physical device, storage, audio and clinical performance require separate evaluation.
+
 Historical release **0.6.16 UI r1** · 2026-11-05. 179 core tests, 23 browser workflow suites and all 8 Windows launcher tests passed locally; V007 print/locale/date checks are included. Results are recorded in VALIDATION-RESULTS.json; the dated results below are historical evidence.
 
 Version **0.6.15** · 2026-10-21 (Asia/Shanghai).

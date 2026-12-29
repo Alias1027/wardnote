@@ -27,5 +27,60 @@ try{
  await page.locator('[data-ui-language]').selectOption('zh');await page.waitForFunction(()=>!document.querySelector('[data-ui-language]')?.disabled);await page.waitForFunction(()=>!document.querySelector('#toast')?.classList.contains('visible'));await page.locator('#float-voice .float-body').evaluate(el=>el.scrollTop=250);await page.screenshot({path:join(qa,'voice-routing-desktop-zh.png')});await page.setViewportSize({width:390,height:844});await page.locator('[data-ui-language]').selectOption('ur');await page.waitForFunction(()=>!document.querySelector('[data-ui-language]')?.disabled);await page.screenshot({path:join(qa,'voice-routing-mobile-ur.png')});await page.setViewportSize({width:1366,height:1000});
  await context.setOffline(true);await reloadAndUnlock(page,'routing-test-password');await page.locator('[data-patient-entry]').click();assert.equal((await all()).filter(r=>r.type==='memo').length,2);assert.equal((await all()).find(r=>r.id===audio.id).data.bytes,audio.data.bytes);await openVoice();assert.equal(await page.locator('#voice-source').inputValue(),'备忘：保留原文。病程：后续信息');mark('脱机重新登录保留候选、各区记录和原声');
  await context.setOffline(false);await seed(page,'encounter','',{displayName:'Synthetic other',admitted:'2026-10-18'});await page.locator('[data-action=back]').click();await reloadAndUnlock(page,'routing-test-password');await page.locator('[data-patient-entry]').filter({hasText:'Synthetic other'}).click();await openVoice();assert.equal(await page.locator('#voice-source').inputValue(),'');assert.equal(await page.locator('.voice-candidate').count(),0);assert.equal(requests.length,0);assert.deepEqual(errors,[]);mark('患者候选隔离，无联网接口请求及页面异常');
+ // Advance the local calendar while an edited candidate is checked. Do not
+ // change timers or the system clock, or apply anything until reviewed again.
+ await page.locator('[data-ui-language]').selectOption('zh');await page.waitForFunction(()=>!document.querySelector('[data-ui-language]')?.disabled);
+ await text('病程：跨日草稿');
+ await page.locator('.voice-candidate textarea').fill('校订后原文');await checkAll();
+ const here=(await all()).find(r=>r.type==='encounter'&&r.data.displayName==='Synthetic other').id;
+ await page.evaluate(()=>{
+  const Real=Date;
+  window.Date=class extends Real{constructor(...args){super(...args);if(!args.length)this.setDate(this.getDate()+1);}};
+  window.dispatchEvent(new Event('focus'));
+ });
+ await page.locator('#voice-day [data-action=voice-day-keep]').waitFor();
+ await page.setViewportSize({width:390,height:844});
+ for(const code of [...languageCodes,'zh']){
+  await page.locator('[data-ui-language]').selectOption(code);
+  await page.waitForFunction(()=>!document.querySelector('[data-ui-language]')?.disabled);
+  const prompt=page.locator('#voice-day');
+  assert.equal(await prompt.locator('strong').innerText(),translate('请先确认跨日草稿的目标日期',code));
+  assert.equal(await prompt.locator('[data-action=voice-day-today]').innerText(),translate('改选今天',code));
+  assert.equal(await page.locator('.voice-candidate textarea').inputValue(),'校订后原文');
+  assert.ok(await prompt.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth));
+ }
+ await page.setViewportSize({width:1366,height:1000});
+ mark('Cross-day prompt fits all eight languages on mobile and retains the edited clinical text');
+ await page.locator('[data-action=voice-apply]').click();
+ assert.equal((await all()).filter(r=>r.type==='note'&&r.encounterId===here).length,0);
+ await page.locator('[data-action=voice-day-keep]').click();
+ await page.locator('#voice-day [data-action=voice-day-keep]').waitFor({state:'hidden'});
+ assert.equal(await page.locator('.voice-candidate input').isChecked(),false);
+ assert.equal(await page.locator('.voice-candidate textarea').inputValue(),'校订后原文');
+ await checkAll();await page.locator('[data-action=voice-apply]').click();await page.locator('.voice-candidate').first().waitFor({state:'hidden'});
+ const previous=(await all()).find(r=>r.type==='note'&&r.encounterId===here);
+ assert.ok(previous.data.fields.course.includes('校订后原文'));
+ assert.notEqual(previous.data.date,await page.evaluate(async()=>(await import('/domain.js')).dateLocal()));
+ mark('Cross-day apply is blocked, keeping the original date clears approval and preserves edited text');
+ await reloadAndUnlock(page,'routing-test-password');
+ await page.locator('[data-patient-entry]').filter({hasText:'Synthetic other'}).click();await openVoice();
+ await page.locator('#voice-target').selectOption(previous.id);
+ await text('病程：明日复核');await checkAll();
+ await page.evaluate(()=>{
+  const Real=Date;
+  window.Date=class extends Real{constructor(...args){super(...args);if(!args.length)this.setDate(this.getDate()+1);}};
+  window.dispatchEvent(new Event('focus'));
+ });
+ await page.locator('[data-action=voice-day-today]').click();
+ await page.locator('[data-action=voice-day-today]').waitFor({state:'hidden'});
+ assert.equal(await page.locator('.voice-candidate input').isChecked(),false);
+ assert.equal((await all()).filter(r=>r.type==='note'&&r.encounterId===here).length,1);
+ await checkAll();await page.locator('[data-action=voice-apply]').click();await page.locator('.voice-candidate').first().waitFor({state:'hidden'});
+ const savedNotes=(await all()).filter(r=>r.type==='note'&&r.encounterId===here);
+ assert.equal(savedNotes.length,2);
+ assert.equal(savedNotes.find(r=>r.id===previous.id).version,previous.version);
+ assert.equal(savedNotes.find(r=>r.id!==previous.id).data.date,await page.evaluate(async()=>(await import('/domain.js')).dateLocal()));
+ assert.deepEqual(errors,[]);assert.equal(requests.length,0);
+ mark('Choosing today waits for recheck before creating a new daily note and leaves the old round intact');
 }catch(error){errors.push(error.message);console.error(error);await page?.screenshot({path:join(qa,'voice-routing-failure.png'),fullPage:true}).catch(()=>{});process.exitCode=1;}
 finally{writeFileSync(join(qa,'voice-routing-results.json'),JSON.stringify({time:new Date().toISOString(),checks,errors,externalVendorCalls:0},null,2));await browser?.close();await app.close();const rel=relative(qa,temp);if(!rel||rel==='..'||rel.startsWith('..'+sep))throw Error('Unsafe cleanup');rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:300});}

@@ -32,12 +32,29 @@ try{
  await page.locator('[data-action=tab][data-tab=daily]').first().click();await page.locator('.undated-results').waitFor();assert.match(await page.locator('.undated-results').textContent(),/Unknown sample/);assert.doesNotMatch(await page.locator('.trends-table').textContent(),/Unknown sample/);mark('Offline API rejects impossible dates; undated results remain visible outside the dated trend');
  await page.locator('.patient-banner details').first().evaluate(d=>d.open=true);await page.locator('[data-action=export]').click();const pending=page.waitForEvent('download');await page.locator('[data-action=export-csv]').click();const download=await pending;const csv=readFileSync(await download.path(),'utf8');const line=csv.split(/\r?\n/).find(x=>x.includes('Unknown sample'));assert.ok(line.includes('采样时间待核实'));assert.ok(!line.includes(dateLocal()));await page.locator('#modal [data-action=close-modal]').first().click();mark('CSV preserves the unknown-time status instead of exporting the entry date');
  await page.locator('[data-action=tab][data-tab=results]').first().click();await page.locator('[data-action=edit-lab][data-id="'+legacy.id+'"]').click();await page.locator('#m-value').fill('5.2');await page.locator('#modal button[type=submit]').click();await page.locator('#modal').waitFor({state:'hidden'});assert.equal((await localRecord(page,legacy.id)).data.sampledAt,'2026-10-03T09:25:00+08:00');mark('Editing a result preserves an untouched original timestamp including seconds and timezone');
+ for(const [sampledAt,value] of [['2026-10-03T02:00Z','LATER'],['2026-10-03 09:35','LOCAL'],['2026-10-03','DATE'],['2026-10-03','SAME-DAY']]){
+  await seed(page,'lab',e.id,{...legacy.data,sampledAt,value});
+ }
+ await reloadAndUnlock(page,password);await page.locator('[data-patient-entry][data-id="'+e.id+'"]').click();
+ const trendRows=page.locator('.trends-table tbody tr').filter({hasText:'Legacy timestamp'});
+ assert.equal(await trendRows.count(),3);
+ const day=trendRows.filter({hasText:'SAME-DAY'});
+ assert.equal(await day.locator('td strong').count(),2);
+ assert.equal(await day.locator('td:has(strong)').count(),1);
+ mark('Samples with the same date and no time are shown together without a false order');
+ assert.deepEqual(await trendRows.filter({hasText:'LATER'}).locator('td strong').allTextContents(),['5.2','LATER']);
+ mark('Mixed sample precision stays separate and offset timestamps are compared by instant');
+ await page.locator('[data-action=tab][data-tab=results]').first().click();
  for(const code of languageCodes){
   await page.locator('[data-ui-language]').selectOption(code);await page.waitForFunction(()=>!document.querySelector('[data-ui-language]')?.disabled);await page.setViewportSize({width:390,height:900});
   const pendingLabel=translate('采样时间待核实',code),unknownLabel=translate('采样 / 检查时间不详，稍后核实',code),notice=translate('请按原报告填写；不自动推定日期或时间。',code);if(code!=='zh')for(const text of [pendingLabel,unknownLabel,notice])assert.doesNotMatch(text,/[\u3400-\u9fff\ufffd]/);
   assert.ok((await page.locator('tr').filter({hasText:'Unknown sample'}).textContent()).includes(pendingLabel));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   assert.equal(await page.locator('html').getAttribute('dir'),['ar','ur'].includes(code)?'rtl':'ltr');await page.locator('[data-action=edit-lab][data-id="'+unknown.id+'"]').click();assert.equal(await page.locator('#m-sampledAt').inputValue(),'');assert.equal(await page.locator('[name=sampleTimeUnknown]').isChecked(),true);assert.equal(await page.locator('[name=verified]').isDisabled(),true);assert.ok((await page.locator('#modal').innerText()).includes(unknownLabel));assert.ok((await page.locator('#modal').innerText()).includes(notice));assert.equal(await page.locator('#modal').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);if(['zh','en','ur'].includes(code))await page.locator('#modal').screenshot({path:join(qa,'time-unknown-form-'+code+'.png')});await page.locator('#modal [data-action=close-modal]').first().click();
-  await page.locator('[data-action=tab][data-tab=daily]').first().click();await page.locator('.undated-results>summary').click();assert.ok((await page.locator('.undated-results>summary').textContent()).includes(pendingLabel));assert.ok((await page.locator('.undated-results').innerText()).includes(translate('时间不详的结果不参与日期趋势，核实后再补入。',code)));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);if(['zh','en','ur'].includes(code))await page.locator('.undated-results').screenshot({path:join(qa,'time-unknown-'+code+'.png')});
+  await page.locator('[data-action=tab][data-tab=daily]').first().click();for(const key of ['仅有日期','未注明时区','已注明时区']){
+   const label=translate(key,code);if(code!=='zh')assert.doesNotMatch(label,/[\u3400-\u9fff]/);
+   assert.ok((await page.locator('.trends-table').innerText()).includes(label));
+  }
+  await page.locator('.undated-results>summary').click();assert.ok((await page.locator('.undated-results>summary').textContent()).includes(pendingLabel));assert.ok((await page.locator('.undated-results').innerText()).includes(translate('时间不详的结果不参与日期趋势，核实后再补入。',code)));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);if(['zh','en','ur'].includes(code))await page.locator('.undated-results').screenshot({path:join(qa,'time-unknown-'+code+'.png')});
   const saved=await localRecord(page,unknown.id);assert.equal(saved.data.sampledAt,'');assert.equal(saved.data.date,'');assert.equal(saved.data.sampleTimeUnknown,true);assert.equal(saved.data.verified,false);await page.setViewportSize({width:1366,height:1000});await page.locator('[data-action=tab][data-tab=results]').first().click();
  }
  await page.locator('[data-ui-language]').selectOption('zh');await page.waitForFunction(()=>!document.querySelector('[data-ui-language]')?.disabled);mark('Eight-language unknown-time labels, 390px layout and RTL remain consistent without creating a sample time');

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,existsSync} from 'node:fs';
@@ -45,7 +46,7 @@ test('package verification rejects modified files and unexpected files rather th
  writeFileSync(join(out,'site/app.js'),'modified');assert.throws(()=>verifyStatic(out),/checksum mismatch/);
 }));
 test('preview serves typed allowlisted resources only, with headers and no clinical API',()=>fixture(async dir=>{
- const out=join(dir,'static');createStatic(source(join(dir,'source')),out);const server=previewServer(out);await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+ const out=join(dir,'static');createStatic(source(join(dir,'source')),out);const server=previewServer(out);await listenForBrowser(server);const base='http://127.0.0.1:'+server.address().port;
  try{
   const html=await fetch(base);assert.equal(html.status,200);assert.match(html.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.equal(html.headers.get('cache-control'),'no-cache');assert.match(html.headers.get('content-type'),/text\/html/);
   assert.match((await fetch(base+'/app.js')).headers.get('content-type'),/text\/javascript/);assert.match((await fetch(base+'/manifest.webmanifest')).headers.get('content-type'),/application\/manifest\+json/);

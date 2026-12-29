@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 import {randomInt} from 'node:crypto';
 
-// Test fixtures only. Windows can allocate a browser-blocked port for listen(0).
+// Test fixtures only. A system-assigned port may be rejected by either browsers or Node fetch.
 // Use the high dynamic range without disabling browser port protections.
 // https://chromium.googlesource.com/chromium/src/+/refs/heads/main/net/base/port_util.cc
 function* candidates() {

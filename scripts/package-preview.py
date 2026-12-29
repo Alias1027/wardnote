@@ -13,14 +13,19 @@ def main():
     root = Path(__file__).resolve().parents[1]
     version = json.loads((root / 'package.json').read_text('utf-8-sig'))['version']
     web_version = json.loads((root / 'browser-pwa/app/package.json').read_text('utf-8-sig'))['version']
+    source = json.loads((root / 'scripts/public-files.json').read_text('utf-8-sig'))
+    ui_revision = source['uiRevision']
+    if not (ui_revision.startswith('r') and ui_revision[1:].isascii() and ui_revision[1:].isdigit()):
+        raise ValueError('Expected an r-number for the UI revision')
+    revision = source['publicationRevision'] if args.revision == 'combined-1' else args.revision
     records, fixture_count = check_public(root)
     if args.check:
         print(json.dumps({'status': 'passed', 'publicFiles': len(records), 'historicalFixtureEntries': fixture_count,
                           'scope': 'Exact allowlist, path/link boundaries, credential indicators and nested fixture hashes; not an exhaustive secret-detection guarantee'}))
         return
     artifacts = root / 'artifacts'; artifacts.mkdir(exist_ok=True)
-    target = artifacts / (f'wardnote-{web_version}-ui-r1-android-{version}-source.zip' if args.revision == 'combined-1' else f'wardnote-android-{version}-source-{args.revision}.zip')
-    manifest = {'version': version, 'publicationRevision': args.revision, 'webBase': web_version + ' UI r1', 'files': records}
+    target = artifacts / (f'wardnote-{web_version}-ui-{ui_revision}-android-{version}-source.zip' if args.revision == 'combined-1' else f'wardnote-android-{version}-source-{args.revision}.zip')
+    manifest = {'version': version, 'publicationRevision': revision, 'webBase': web_version + ' UI ' + ui_revision, 'files': records}
     with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for name, record in sorted(records.items()):
             raw = (root / name).read_bytes()
@@ -33,7 +38,7 @@ def main():
         z.writestr(info, json.dumps(manifest, ensure_ascii=False, indent=2).encode('utf-8'))
     verified = verify_zip(target); digest = sha(target.read_bytes())
     target.with_suffix(target.suffix + '.sha256').write_text(digest + '  ' + target.name + '\n', encoding='utf-8')
-    report = {'file': target.name, 'version': version, 'publicationRevision': args.revision,
+    report = {'file': target.name, 'version': version, 'publicationRevision': revision,
               'files': len(verified['files']) + 1, 'historicalFixtureEntries': fixture_count,
               'bytes': target.stat().st_size, 'sha256': digest,
               'verified': 'Every archive entry read back against manifest; exact public allowlist and historical fixture hashes verified'}

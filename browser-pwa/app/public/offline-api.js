@@ -1,5 +1,5 @@
 import {composeHandoff,preserveHandoff} from './continuity.js';
-import {planVoiceRoute} from './voice-routing.js';
+import {planVoiceRoute,requireVoiceDay} from './voice-routing.js';
 import {authenticateAccount,accountStatus} from './accounts.js';
 import {composeBrief,currentBrief,briefStale,editBrief,briefHasContent} from './patient-brief.js';
 import {appliedEvidence} from './voice-evidence.js';
@@ -71,7 +71,7 @@ async function localRequest(path,method,d,context){
   if(m){const r=get(m[1]);if(m[2]==='history')return {revisions:s.revisions[r.id]||[]};
    if(m[2]==='link'){linked(d.encounterId);if(r.type!=='reflection'||r.encounterId)throw new Error('此复盘已关联患者，不能重新分配');update(r,d.version,r.data);r.encounterId=d.encounterId;return r;}
    if(m[2]==='verify'){if(!['note','summary','brief'].includes(r.type))throw new Error('该类型不能签认');if(r.type==='brief'&&briefStale(r,s.records)||r.type==='summary'&&sourcesChanged(r,s.records))throw new Error('来源已变更，请重新生成摘要后核对');if(r.type==='brief'&&!briefHasContent(r.data)||r.type==='summary'&&!r.data.text.trim())throw new Error('摘要不能为空');return update(r,d.version,{...r.data,review:{clinician:s.workspace.clinician,time:now()}});}
-   if(method==='PUT'){if(!editable.has(r.type)||['review','resolution'].includes(r.type))throw new Error('此记录不能直接修改');if(r.type==='brief')d.data=editBrief(r.data,d.data?.fields||{});else d.data=preserveHandoff(r.data,d.data);validate(r.type,d.data,r.encounterId,s.records,r.data);if(['note','summary'].includes(r.type)){d.data.review=null;if(r.type==='summary'){d.data.sources=r.data.sources;d.data.pendingTaskSnapshot=r.data.pendingTaskSnapshot;}checkSources(d.data,r.encounterId,r.type==='summary');}return update(r,d.version,d.data);}
+   if(method==='PUT'){if(!editable.has(r.type)||['review','resolution'].includes(r.type))throw new Error('此记录不能直接修改');if(r.type==='brief')d.data=editBrief(r.data,d.data?.fields||{});else d.data=preserveHandoff(r.data,d.data);validate(r.type,d.data,r.encounterId,s.records,r.data);if(['note','summary'].includes(r.type)){d.data.review=null;if(r.type==='summary'){d.data.sources=r.data.sources;d.data.pendingTaskSnapshot=r.data.pendingTaskSnapshot;d.data.from=r.data.from;d.data.to=r.data.to;}checkSources(d.data,r.encounterId,r.type==='summary');}return update(r,d.version,d.data);}
   }
   if(path==='/classify'){if(!['initial','daily'].includes(d.kind)||typeof d.text!=='string'||d.text.length>200000)throw new Error('转写文本不正确');return {proposals:classify(d.text,d.kind)};}
   if(path==='/voice-route-apply'){
@@ -83,6 +83,7 @@ async function localRequest(path,method,d,context){
    const draft=get(d.draftId,'voiceDraft'),note=get(d.noteId,'note'),source=draft.data.candidateSource;
    if(d.draftVersion!==draft.version||d.noteVersion!==note.version)throw new Error('记录已变化，请重新载入后核对');
    if(draft.encounterId!==note.encounterId||draft.data.noteId!==note.id||!source||(draft.data.inputMode||'dictation')!==(source.inputMode||'dictation')||source.noteId!==note.id||source.text!==draft.data.text||source.language!==draft.data.language)throw new Error('候选与目标记录不匹配');
+   requireVoiceDay([note],draft);
    const chosen=draft.data.proposals.filter(p=>p.use===true),keys=new Set(SCHEMAS[note.data.kind].map(([k])=>k));if(!chosen.length||chosen.some(p=>p.reviewOnly===true||!keys.has(p.section)||typeof p.text!=='string'||!p.text.trim()))throw new Error('请先勾选已核对的候选内容');
    const data=structuredClone(note.data);for(const p of chosen)data.fields[p.section]=[data.fields[p.section],p.text].filter(Boolean).join('\n');
    if(draft.data.sourceId){const r=get(draft.data.sourceId,'recording');if(r.encounterId!==note.encounterId||r.version!==draft.data.sourceVersion||r.data.deletedAt)throw new Error('录音来源已变化，请重新核对');data.sources=(data.sources||[]).filter(x=>x.id!==r.id);data.sources.push({id:r.id,version:r.version});}

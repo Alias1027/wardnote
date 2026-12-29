@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {androidStrings,codes,androidText} from '../web/android-strings.js';
@@ -96,13 +97,36 @@ test('native fork disables external services and SW activation, preserves crypto
  assert.doesNotMatch(read('app.js'),/from '\.\/update-controller.js'/);
  assert.match(read('android-platform.js'),/Native packages update atomically/);
  const original=process.env.WARDNOTE_BASE_WEB;assert.ok(original,'Set WARDNOTE_BASE_WEB to the preserved base public directory');
- for(const name of ['accounts.js','backup-segments.js'])assert.equal(read(name),readFileSync(original+'/'+name,'utf8'),name+' format unchanged');
- // The only approved store changes validate new optional task links on restore.
- // Key derivation, encryption, packet formats and the no-overwrite path stay exact.
- let store=read('offline-store.js');
+ // The historical ZIP uses CRLF and the web checkout requests LF. Normalize
+ // CRLF pairs only. Retain all code, whitespace and lone carriage returns.
+ const lf=s=>s.replaceAll('\r\n','\n');
+ // Restrict each performance change to an exact reviewed segment. Reconstruct
+ // the historical source for strict text comparisons outside it.
+ function baselineRegion(src,baseline,now,then,end,digest){
+  const at=src.indexOf(now),old=baseline.indexOf(then);
+  const through=src.indexOf(end,at),was=baseline.indexOf(end,old);
+  assert.ok(at>=0&&old>=0&&through>at&&was>old);
+  assert.equal(createHash('sha256').update(src.slice(at,through)).digest('hex'),digest);
+  return src.slice(0,at)+baseline.slice(old,was)+src.slice(through);
+ }
+ for(const name of ['accounts.js','backup-segments.js']){
+  const baseline=lf(readFileSync(original+'/'+name,'utf8')),updated=lf(read(name));
+  const checked=name==='accounts.js'?baselineRegion(updated,baseline,'   let unlocked;','   if(file)await device.restore','  }catch(error){device.invalidate();',
+   '8b4e29155a347b206be71d79b7bc05202b029c8e5cc83cafda32f973a4fb3cc1'):updated;
+  assert.equal(checked.slice(0,baseline.length),baseline,name+' outside the reviewed login change');
+  const additions=checked.slice(baseline.length);
+  assert.match(additions,/^\r?\n\/\/ Read-only restore preflight/);
+  assert.doesNotMatch(additions,/readwrite|\.write\(|\.put\(|\.delete\(|\.clear\(|\.selectAccount\(|onAudio\s*:/);
+  assert.equal(read(name),readFileSync(new URL('../browser-pwa/app/public/'+name,import.meta.url),'utf8'));
+ }
+ // Only the codec and the task-link guards may differ in the vault.
+ const oldStore=lf(readFileSync(original+'/offline-store.js','utf8'));
+ assert.equal(read('offline-store.js'),readFileSync(new URL('../browser-pwa/app/public/offline-store.js',import.meta.url),'utf8'));
+ let store=baselineRegion(lf(read('offline-store.js')),oldStore,'// Same padded, standard Base64','export const b64=','export async function digest',
+  '94cf61828cc8a66f388243812d9740c15991a0adb5938155fc178327b381b2ab');
  for(const addition of ["\nimport {validateTaskReferences} from './record-validation.js';",'validateTaskReferences(result.state.records);','validateTaskReferences(s.records);']){
   assert.equal(store.split(addition).length,2,'Exactly one approved restore guard: '+addition);
   store=store.replace(addition,'');
  }
- assert.equal(store,readFileSync(original+'/offline-store.js','utf8'),'Only approved restore guards differ; crypto and no-overwrite code remain unchanged');
+ assert.equal(store,oldStore,'Key derivation, encryption, transactions and overwrite protections match the baseline');
 });

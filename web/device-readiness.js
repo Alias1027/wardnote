@@ -10,6 +10,13 @@ export function capacityPolicy(estimate){
  const available=Math.max(0,quota-usage),ratio=usage/quota;
  return {level:available<16*MiB||ratio>=0.98?'critical':available<64*MiB||ratio>=0.9?'warning':'ok',usage,quota,available,ratio};
 }
+// Budget for stored ciphertext plus estimated IndexedDB overhead. This is not a reservation.
+export function restoreCapacity(bytes,available){
+ if(!Number.isSafeInteger(bytes)||bytes<1)throw new Error('备份格式无效');
+ const required=Math.ceil(bytes*1.25)+MiB;
+ if(!Number.isFinite(available)||available<0)available=null;
+ return {required,available,insufficient:available!==null&&available<required};
+}
 export async function storageCapacity(env=globalThis){
  let estimate,persistent=null;
  try{estimate=await env.navigator?.storage?.estimate?.();}catch{}

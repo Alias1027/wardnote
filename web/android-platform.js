@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {VERSION,UI_REVISION} from './domain.js';
+export const ANDROID_VERSION='0.1.7-preview';
 import {language} from './i18n.js';
 import {androidText} from './android-strings.js';
 export const nt=key=>androidText(key,language());
@@ -67,7 +69,7 @@ export async function writeNativeFile(blob,name,{folder,check=()=>{}}={}){
 export function nativeGuide(id='android-guide'){
  return `<details class="panel fold" id="${id}"><summary>${nt('title')}</summary><p>${nt('guide')}</p><p>${nt('boundary')}</p><p>${nt('data')}</p><p>${nt('backup')}</p><p>${nt('update')}</p><p class="muted">${nt('validation')}</p></details>`;
 }
-export function easyStartHTML(){return `<div class="notice">${nt('title')} · 0.1.2-preview<br>${nt('guide')}</div>`;}
+export function easyStartHTML(){return `<div class="notice">${nt('title')} · ${ANDROID_VERSION}<br>${nt('guide')}</div>`;}
 export const bindEasyStart=()=>({dispose(){}});
-export const updateEntryHTML=()=>`<p class="muted">Android 0.1.6-preview · Web 0.6.17 r1</p>`;
+export const updateEntryHTML=()=>`<p class="muted">Android ${ANDROID_VERSION} · Web ${VERSION} ${UI_REVISION}</p>`;
 export function setupUpdates(){/* Native packages update atomically; never fetch a web shell or activate a service worker. */}

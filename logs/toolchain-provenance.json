@@ -20,6 +20,6 @@
   "buildTools": "35.0.0",
   "java": "Microsoft OpenJDK17.0.20.1+1",
   "commandLineTools": "22.0",
-  "cacheBoundary": "All extracted tools, SDK, temp files and SDK user cache under D:\\OpenAI workspace\\Clinical Work\\work\\wardnote-android-buildtools",
+  "cacheBoundary": "All extracted tools, SDK, temp files and SDK user cache under <workspace>\\Clinical Work\\work\\wardnote-android-buildtools",
   "validation": "Official archive SHA256 matched before extraction; SDK manager completed exit0; java -version executed"
 }

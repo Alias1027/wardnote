@@ -22,12 +22,35 @@ export async function authenticateAccount(device,{username,password,clinician,cr
   device.assertContext(initial);device.selectAccount(name,slot);
   try{
    if(create&&await device.status())throw new Error('账号已存在，请登录。');
+   let unlocked;
    if(file)await device.restore(file,password);
    else if(create)await device.setup(password,clinician||name);
-   else{if(!await device.status())throw new Error('账号或密码不正确。');await device.unlock(password);}
-   const context=device.context();await device.bindUsername(name);device.assertContext(context);
+   else{
+    if(!await device.status())throw new Error('账号或密码不正确。');
+    unlocked=await device.unlock(password);
+   }
+   const context=device.context();
+   // Only a verified, already-bound login can skip the whole-state write.
+   // New, recovered and legacy accounts still use the original binding path.
+   const bound=unlocked?.username===name&&device.meta?.username===name;
+   if(!bound)await device.bindUsername(name);
+   device.assertContext(context);
    await device.network(false);device.assertContext(context);await register(mode,name,slot);device.assertContext(context);
-   return (await device.state()).workspace;
+   return bound?unlocked:(await device.state(context)).workspace;
   }catch(error){device.invalidate();if(error.message==='密码不正确'||error.message==='请先建立工作区')throw new Error('账号或密码不正确。');throw error;}
  });
+}
+
+// Read-only restore preflight. Abort a new directory transaction rather than create a database.
+export async function restoreAccountExists(mode,name){
+ const request=indexedDB.open(registryName);
+ let absent=false,db;
+ request.onupgradeneeded=()=>{absent=true;request.transaction.abort();};
+ try{db=await req(request);}catch(error){if(!absent)throw error;}
+ if(db)try{
+  if(await req(db.transaction('accounts').objectStore('accounts').get(mode+':'+name)))return true;
+ }finally{db.close();}
+ // Include unregistered vaults left after a failed directory commit and bound legacy accounts.
+ const slot=await digest(new TextEncoder().encode(name));
+ return !!await vaultMeta(mode,slot)||(await vaultMeta(mode))?.username===name;
 }

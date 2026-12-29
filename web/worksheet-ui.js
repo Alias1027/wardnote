@@ -9,14 +9,50 @@ export function validSampleTime(value) {
  const date=new Date(m[1]+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===m[1];
 }
 export const labSampleTime=data=>data?.sampleTimeUnknown===true||!validSampleTime(data?.sampledAt)?'':data.sampledAt;
-export function labTimeOrder(a,b){const at=labSampleTime(a.data),bt=labSampleTime(b.data);return (bt?1:0)-(at?1:0)||bt.localeCompare(at)||String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||''));}
+// An explicit offset defines an instant. Local clocks and date-only records have
+// independent precision and must not acquire an assumed zone or sampling hour.
+export function sampleBasis(data){
+ const value=labSampleTime(data);
+ if(!value)return '';
+ if(value.length===10)return '仅有日期';
+ return /(?:Z|[+-]\d\d:\d\d)$/.test(value)?'已注明时区':'未注明时区';
+}
+function sampleKey(value){
+ const iso=value.replace(' ','T');
+ if(/(?:Z|[+-]\d\d:\d\d)$/.test(iso))return new Date(iso).toISOString();
+ if(iso.length<=10)return iso;
+ // Normalize optional seconds for comparison only. Never infer an event time for date-only samples.
+ const [clock,frac='']=iso.split('.');
+ return (clock.length===16?clock+':00':clock)+'.'+frac.padEnd(3,'0');
+}
+export function labTimeOrder(a,b){
+ const at=labSampleTime(a.data),bt=labSampleTime(b.data);
+ return Number(!!bt)-Number(!!at)||sampleKey(bt).localeCompare(sampleKey(at))||
+   String(b.createdAt||b.updatedAt||'').localeCompare(String(a.createdAt||a.updatedAt||''));
+}
 export const undatedLabs=(records,encounterId)=>records.filter(r=>r.type==='lab'&&r.encounterId===encounterId&&!r.data.deletedAt&&!labSampleTime(r.data)).sort(labTimeOrder);
 export function selectedTrends(records, encounterId, throughDate='9999-12-31') {
- const groups=new Map();
- for(const r of records.filter(r=>r.type==='lab'&&r.encounterId===encounterId&&!r.data.deletedAt&&labSampleTime(r.data)&&labSampleTime(r.data).slice(0,10)<=throughDate).sort(labTimeOrder)){
-  const key=JSON.stringify([r.data.name,r.data.unit]);
-  if(!groups.has(key))groups.set(key,{name:r.data.name,unit:r.data.unit,values:[]});
-  const row=groups.get(key);if(row.values.length<3)row.values.push(r);
+ const groups=new Map(),counts=new Map();
+ for(const r of records){
+  if(r.type!=='lab'||r.encounterId!==encounterId||r.data.deletedAt)continue;
+  const basis=sampleBasis(r.data);
+  if(!basis||r.data.sampledAt.slice(0,10)>throughDate)continue;
+  const {name,unit}=r.data,series=JSON.stringify([name,unit]),key=JSON.stringify([name,unit,basis]);
+  if(!groups.has(key)){
+   groups.set(key,{name,unit,series,basis,values:[]});
+   counts.set(series,(counts.get(series)||0)+1);
+  }
+  groups.get(key).values.push(r);
  }
- return [...groups.values()].map(g=>({...g,values:g.values.reverse()}));
+ return [...groups.values()].map(({name,unit,series,basis,values})=>{
+  // Give each distinct sampling time one column. Entry order must not imply clinical sequence.
+  const byTime=new Map();
+  for(const r of values){
+   const key=sampleKey(r.data.sampledAt);
+   if(!byTime.has(key))byTime.set(key,[]);
+   byTime.get(key).push(r);
+  }
+  const slots=[...byTime.keys()].sort().slice(-3).map(key=>byTime.get(key));
+  return {name,unit,timeLabel:counts.get(series)>1||basis==='仅有日期'?basis:'',slots,values:slots.flat()};
+ });
 }

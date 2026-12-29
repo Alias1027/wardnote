@@ -5,6 +5,8 @@ import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync,statSync} from '
 import {resolve,join} from 'node:path';
 import assert from 'node:assert/strict';
 import {createApp} from '../server.mjs';
+import {languageCodes,LANGUAGES} from '../public/languages.js';
+import {translate} from '../public/locale-core.js';
 import {VERSION} from '../public/domain.js';
 const require=createRequire(import.meta.url),{chromium}=require(process.env.NOTE_PLAYWRIGHT_MODULE||'playwright');
 const qa=resolve(import.meta.dirname,'../../work/qa');mkdirSync(qa,{recursive:true});const temp=mkdtempSync(join(qa,'backup-browser-'));process.env.TEMP=temp;process.env.TMP=temp;
@@ -22,7 +24,42 @@ try{
  await page.evaluate(async()=>{const {device}=await import('/offline-api.js'),now=new Date().toISOString(),record=(id,type,data)=>({id,type,encounterId:type==='encounter'?null:'patient-synthetic',data,version:2,createdAt:now,updatedAt:now});await device.mutate(s=>{s.records=[record('patient-synthetic','encounter',{displayName:'SYNTHETIC ONLY',admitted:'2026-10-18'}),record('note-synthetic','note',{kind:'daily',date:'2026-10-18',fields:{course:'NEGATED_FEVER_AND_UNCERTAIN_CAUSE'},review:{by:'TEST_DOCTOR',at:now},sources:[{recordId:'recording-synthetic',start:1,end:3,quote:'Original uncertain statement'}]}),record('memo-synthetic','memo',{text:'Memo source',sources:['note-synthetic']}),record('summary-synthetic','summary',{text:'Reviewed summary',sources:['note-synthetic'],verifiedBy:'TEST_DOCTOR',verifiedAt:now}),record('recording-synthetic','recording',{mime:'audio/wav',consent:'Synthetic test fixture',localParts:[]})];s.revisions={'note-synthetic':[{version:1,data:{fields:{course:'OLD_TEXT'},review:null},at:now}]};s.events=[{event:'review',recordId:'note-synthetic',at:now}];s.bases={'note-synthetic':{version:1}};s.authorizations=[{event:{outcome:'cancelled'},state:'pending'}];});for(let i=0;i<3;i++)await device.chunk('recording-synthetic',i,new Uint8Array(768*1024).fill(i+11));await device.mutate(s=>{s.records.find(r=>r.id==='recording-synthetic').data.finalized=true;});});
  const before=await page.evaluate(async()=>{const s=await(await import('/offline-api.js')).device.state();delete s.workspace.username;return s;});
  const small=await capture(page,join(temp,'small'),{partBytes:1024*1024});assert.ok(small.result.parts>=3);assert.ok(small.files.filter(f=>f.endsWith('.wnpart')).every(f=>statSync(f).size<=1024*1024));assert.ok(!small.files.some(f=>readFileSync(f,'utf8').includes('NEGATED_FEVER')));mark('segmented export crosses three part boundaries without plaintext clinical content');
- const target=await fresh();await target.p.locator('[data-action=offline-restore]').click();await target.p.locator('#offline-username').fill('restored.test');await target.p.locator('#offline-file').setInputFiles(small.files);await target.p.locator('#offline-password').fill(password);await target.p.locator('#offline-form button[type=submit]').click();await target.p.locator('.shell').waitFor();const restored=await target.p.evaluate(async()=>{const {device}=await import('/offline-api.js');return {ok:true,state:await device.state(),network:await device.allowed()};});assert.ok(restored.ok,restored.error);assert.equal(restored.network,false);delete restored.state.workspace.username;assert.deepEqual(restored.state,before);assert.equal(await target.p.evaluate(async()=>{const {device}=await import('/offline-api.js');return (await device.audio('recording-synthetic')).size;}),3*768*1024);mark('new-account restore preserves records, revisions, provenance, review, events and exact audio offline');
+ const mobile=await fresh();
+ await mobile.p.setViewportSize({width:390,height:844});
+ for(const code of languageCodes){
+  const p=mobile.p;
+  await p.locator('[data-ui-language]').selectOption(code);
+  await p.waitForFunction(({locale,dir})=>document.documentElement.lang===locale&&document.documentElement.dir===dir&&!document.querySelector('[data-ui-language]')?.disabled,LANGUAGES[code]);
+  await p.locator('[data-action=offline-restore]').click();
+  await p.locator('#offline-username').fill('mobile.test');
+  await p.locator('#offline-file').setInputFiles(small.files);
+  await p.locator('#offline-password').fill(password);
+  await p.locator('#offline-form button[type=submit]').click();
+  const preview=p.locator('#restore-preview');
+  await preview.waitFor();
+  const content=await preview.innerText();
+  for(const title of ['备份核验通过','预计所需空间','确认后才会新建账号并写入资料。'])assert.ok(content.includes(translate(title,code)),code+' '+title);
+  assert.doesNotMatch(content,/NEGATED_FEVER|SYNTHETIC ONLY|source\.test|Memo source/);
+  assert.ok(await preview.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth));
+  await p.locator('#modal [data-action=close-modal]').click();
+  await p.locator('#modal').waitFor({state:'hidden'});
+ }
+ await mobile.c.close();
+ mark('Restore preview is localized, cancellable and fits mobile width in all eight languages');
+ const target=await fresh();await target.p.locator('[data-action=offline-restore]').click();
+ const originalDBs=await target.p.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name).sort());
+ await target.p.locator('#offline-username').fill('restored.test');await target.p.locator('#offline-file').setInputFiles(small.files);await target.p.locator('#offline-password').fill(password);await target.p.locator('#offline-form button[type=submit]').click();await target.p.locator('#restore-preview').waitFor();const preview=await target.p.locator('#restore-preview').innerText();
+ assert.match(preview,/restored\.test/);assert.match(preview,/录音数量：1/);assert.match(preview,/预计所需空间/);
+ assert.doesNotMatch(preview,/NEGATED_FEVER|SYNTHETIC ONLY|source\.test|Memo source/);
+ const beforeRestore=await target.p.evaluate(async()=>({databases:(await indexedDB.databases()).map(d=>d.name).sort(),active:!!(await import('/offline-api.js')).device.key}));
+ assert.deepEqual(beforeRestore,{databases:originalDBs,active:false});
+ await target.p.locator('#modal [data-action=close-modal]').click();
+ await target.p.locator('#modal').waitFor({state:'hidden'});
+ assert.deepEqual(await target.p.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name).sort()),originalDBs);
+ mark('Read-only preview and cancel do not create accounts or databases or show patient data');
+ await target.p.locator('[data-action=offline-restore]').click();await target.p.locator('#offline-username').fill('restored.test');await target.p.locator('#offline-file').setInputFiles(small.files);
+ await target.p.locator('#offline-password').fill(password);await target.p.locator('#offline-form button[type=submit]').click();await target.p.locator('#restore-preview').waitFor();
+ await target.p.locator('#offline-form button[type=submit]').click();await target.p.locator('.shell').waitFor();const restored=await target.p.evaluate(async()=>{const {device}=await import('/offline-api.js');return {ok:true,state:await device.state(),network:await device.allowed()};});assert.ok(restored.ok,restored.error);assert.equal(restored.network,false);delete restored.state.workspace.username;assert.deepEqual(restored.state,before);assert.equal(await target.p.evaluate(async()=>{const {device}=await import('/offline-api.js');return (await device.audio('recording-synthetic')).size;}),3*768*1024);mark('new-account restore preserves records, revisions, provenance, review, events and exact audio offline');
  await target.p.evaluate(async()=>{(await import('/offline-api.js')).device.lock();});const refused=await restore(target.p,small.files,'restored.test');assert.equal(refused.ok,false);await target.p.evaluate(async password=>{const {device}=await import('/offline-api.js');await device.unlock(password);},password);assert.equal((await target.p.evaluate(async()=>await(await import('/offline-api.js')).device.state())).records.length,before.records.length);await target.c.close();mark('restore never overwrites an existing account');
 
  // Crash after the vault's final metadata/state commit but before account-directory registration.
@@ -45,6 +82,27 @@ try{
  result=await restore(invalid.p,[other.files[0],...small.files.slice(1)],'mixed.parts');assert.equal(result.ok,false);assert.equal(result.visible,false);
  const damaged=join(temp,'damaged');mkdirSync(damaged);const corrupted=small.files.map((f,n)=>{const dest=join(damaged,f.split(/[\\/]/).pop()),bytes=readFileSync(f);if(n===0)bytes[Math.floor(bytes.length/2)]^=1;writeFileSync(dest,bytes);return dest;});result=await restore(invalid.p,corrupted,'tampered.part');assert.equal(result.ok,false);assert.equal(result.visible,false);
  const altered=join(temp,'altered');mkdirSync(altered);const changed=small.files.map(f=>{const dest=join(altered,f.split(/[\\/]/).pop());if(f.endsWith('.wnmanifest')){const m=JSON.parse(readFileSync(f,'utf8'));m.counts.records++;writeFileSync(dest,JSON.stringify(m));}else writeFileSync(dest,readFileSync(f));return dest;});result=await restore(invalid.p,changed,'tampered.manifest');assert.equal(result.ok,false);assert.equal(result.visible,false);
+ const blocked=async(files,expected,part=null,pass=password)=>{
+   await invalid.p.locator('[data-action=offline-restore]').click();
+   await invalid.p.locator('#offline-username').fill('readonly.test');
+   await invalid.p.locator('#offline-file').setInputFiles(files);
+   await invalid.p.locator('#offline-password').fill(pass);
+   await invalid.p.locator('#offline-form button[type=submit]').click();
+   const report=await invalid.p.locator('#restore-blocked').innerText();
+   assert.match(report,expected);if(part)assert.ok(report.includes(part));
+   assert.equal(await invalid.p.locator('#restore-preview').count(),0);
+   await invalid.p.locator('#offline-form button[type=submit]').click();
+   await invalid.p.locator('#modal').waitFor({state:'hidden'});
+ };
+ const beforeCheck=await invalid.p.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name).sort());
+ await blocked(small.files.slice(1),/未选齐分卷/,'000001');
+ await blocked(corrupted,/分卷校验失败/,'000001');
+ await blocked(small.files,/备份或密码校验失败/,null,'incorrect-passphrase');
+ await invalid.p.evaluate(async()=>{const {device}=await import('/offline-api.js');window.savedUsage=device.usage;device.usage=async()=>({available:1});});
+ await blocked(small.files,/估计空间不足/);
+ await invalid.p.evaluate(async()=>{const {device}=await import('/offline-api.js');device.usage=window.savedUsage;});
+ assert.deepEqual(await invalid.p.evaluate(async()=>(await indexedDB.databases()).map(d=>d.name).sort()),beforeCheck);
+ mark('Missing or corrupt parts, wrong password and insufficient space block confirmation without writes');
  await invalid.p.evaluate(async()=>{(await import('/offline-api.js')).device.selectMode('institution');});result=await restore(invalid.p,small.files,'wrong.mode');assert.equal(result.ok,false);assert.equal(result.visible,false);await invalid.c.close();mark('wrong password, missing, duplicate, mixed, corrupt parts, altered manifest and wrong mode are rejected without a visible account');
  const failed=await fresh();await input(failed.p,small.files);const failedWrite=await failed.p.evaluate(async password=>{const {device}=await import('/offline-api.js'),{authenticateAccount}=await import('/accounts.js'),write=device.write.bind(device);let writes=0;device.write=async(items,c)=>{if(items.some(x=>x[0]==='audio')&&++writes===2)throw new Error('Injected disk full');return write(items,c);};let error;try{await authenticateAccount(device,{username:'failed.storage',password,file:Array.from(document.querySelector('#backup-test-files').files)});}catch(e){error=e.message;}device.write=write;const db=await device.connect(),count=await new Promise(r=>{const q=db.transaction('audio').objectStore('audio').count();q.onsuccess=()=>r(q.result);});return {error,visible:await device.status(),audio:count};},password);assert.ok(failedWrite.error);assert.equal(failedWrite.visible,false);assert.equal(failedWrite.audio,0);await failed.c.close();mark('storage failure during restore removes unpublished staged audio');
  const interrupted=await fresh();await input(interrupted.p,small.files);const pending=interrupted.p.evaluate(async password=>{const {device}=await import('/offline-api.js'),{authenticateAccount}=await import('/accounts.js'),write=device.write.bind(device);device.write=async(items,c)=>{await write(items,c);if(items.some(x=>x[0]==='audio')){window.restorePaused=true;await new Promise(()=>{});}};await authenticateAccount(device,{username:'interrupted.restore',password,file:Array.from(document.querySelector('#backup-test-files').files)});},password).catch(()=>{});await interrupted.p.waitForFunction(()=>window.restorePaused===true);await interrupted.p.close();await pending;const retry=await interrupted.c.newPage();await retry.goto(base);const recovered=await retry.evaluate(async password=>{const {device}=await import('/offline-api.js'),{authenticateAccount}=await import('/accounts.js');await authenticateAccount(device,{username:'interrupted.restore',password,create:true});const db=await device.connect(),count=await new Promise(r=>{const q=db.transaction('audio').objectStore('audio').count();q.onsuccess=()=>r(q.result);});return {records:(await device.state()).records.length,audio:count,network:await device.allowed()};},password);assert.deepEqual(recovered,{records:0,audio:0,network:false});await interrupted.c.close();mark('closing a page mid-restore leaves no account and next setup clears interrupted staging');

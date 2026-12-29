@@ -1,5 +1,5 @@
 import {composeHandoff,preserveHandoff} from './public/continuity.js';
-import {planVoiceRoute} from './public/voice-routing.js';
+import {planVoiceRoute,requireVoiceDay} from './public/voice-routing.js';
 import {composeBrief,currentBrief,briefStale,editBrief,briefHasContent} from './public/patient-brief.js';
 import {appliedEvidence} from './public/voice-evidence.js';
 import {authorizationService} from './lib/authorization.mjs';
@@ -125,7 +125,7 @@ function createWorkspace(options={}) {
         if(match&&req.method==='PUT') {
           const old=mustGet(match[1]); if(!editable.has(old.type)||['review','resolution'].includes(old.type))throw new AppError(400,'此记录不能直接修改');
           const {version,data:inputData}=await body(req); const data=old.type==='brief'?editBrief(old.data,inputData?.fields||{}):preserveHandoff(old.data,inputData); validate(old.type,data,old.encounterId,old.type==='task'?vault.list():undefined,old.data);
-          if(['note','summary'].includes(old.type)) {data.review=null; if(old.type==='summary'){data.sources=old.data.sources;data.pendingTaskSnapshot=old.data.pendingTaskSnapshot;} checkSources(data,old.encounterId,old.type==='summary');}
+          if(['note','summary'].includes(old.type)) {data.review=null; if(old.type==='summary'){data.sources=old.data.sources;data.pendingTaskSnapshot=old.data.pendingTaskSnapshot;data.from=old.data.from;data.to=old.data.to;} checkSources(data,old.encounterId,old.type==='summary');}
           const r=vault.update(old.id,version,data);vault.audit('record.updated',{id:r.id,version:r.version});return json(r);
         }
         match=path.match(/^\/api\/records\/([\w-]+)\/verify$/);
@@ -147,6 +147,7 @@ function createWorkspace(options={}) {
           const d=await body(req),draft=mustGet(d.draftId,'voiceDraft'),note=mustGet(d.noteId,'note'),s=draft.data.candidateSource;
           if(d.draftVersion!==draft.version||d.noteVersion!==note.version)throw new AppError(409,'记录已变化，请重新载入后核对');
           if(draft.encounterId!==note.encounterId||draft.data.noteId!==note.id||!s||(draft.data.inputMode||'dictation')!==(s.inputMode||'dictation')||s.noteId!==note.id||s.text!==draft.data.text||s.language!==draft.data.language)throw new AppError(400,'候选与目标记录不匹配');
+          requireVoiceDay([note],draft);
           const chosen=draft.data.proposals.filter(p=>p.use===true),keys=new Set(SCHEMAS[note.data.kind].map(([k])=>k));
           if(!chosen.length||chosen.some(p=>p.reviewOnly===true||!keys.has(p.section)||typeof p.text!=='string'||!p.text.trim()))throw new AppError(400,'请先勾选已核对的候选内容');
           const data=structuredClone(note.data);for(const p of chosen)data.fields[p.section]=[data.fields[p.section],p.text].filter(Boolean).join('\n');

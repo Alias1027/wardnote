@@ -1,11 +1,12 @@
 import {nativeReady,nativeCall,writeNativeFile,nt} from './android-platform.js';
 import {STATIC_ONLY,STATIC_NOTICE,requireNetworkDeployment} from './deployment-policy.js';
-import {authenticateAccount,accountStatus} from './accounts.js';
+import {authenticateAccount,accountStatus,normalizeAccount,restoreAccountExists} from './accounts.js';
+import {verifyForRestore} from './backup-segments.js';
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 import {t} from './i18n.js';
 import {device,localApi,setExternalRequest} from './offline-api.js';
 import {remote} from './offline-sync.js';
-import {requestPersistentStorage} from './device-readiness.js';
+import {requestPersistentStorage,restoreCapacity} from './device-readiness.js';
 import {readinessButton,readinessHTML,capacityHTML,backupStatusHTML,migrationHTML} from './device-readiness-ui.js';
 import {canonical,syncRecord,selectedRecords} from './sync-core.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -60,6 +61,52 @@ async function resolvePull(snapshot){let result=await remote.importSnapshot(snap
 function backupFilesField(legacy=true){return `<div class="field"><label for="offline-file">${t('本机备份文件')}</label><div class="actions"><button type="button" class="btn" id="backup-pick-file" aria-label="${t('选择')} ${t('本机备份文件')}">${t('选择')}</button><span id="backup-file-count" aria-live="polite">${t('文件数量')}：0</span></div><input class="sr-only" tabindex="-1" id="offline-file" name="file" type="file" multiple accept=".wnmanifest,.wnpart${legacy?',.json':''}" aria-describedby="backup-file-count" required></div><p class="muted">${t(legacy?'请选择同一备份的清单及全部分卷；也可选择一份旧版JSON备份。':'请选择同一备份的清单及全部分卷。')}</p>`;}
 function backupProgress(){const d=document.querySelector('#modal');if(d.open)d.close();d.innerHTML=`<div class="modal-head"><h2>${t('分卷加密备份')}</h2></div><div class="modal-body"><p>${t('备份期间请保持本页打开；完成前生成的部分文件不能用于恢复。')}</p><p id="backup-progress" aria-live="polite"></p></div><div class="modal-foot"><button type="button" class="btn" id="backup-cancel">${t('取消')}</button></div>`;let cancelled=false;const cancel=e=>{e.preventDefault();cancelled=true;d.querySelector('#backup-cancel').disabled=true;};d.addEventListener('cancel',cancel);d.querySelector('#backup-cancel').addEventListener('click',cancel);d.showModal();return {update:name=>{if(cancelled)throw new Error('备份已取消；已生成的部分文件不能用于恢复。');d.querySelector('#backup-progress').textContent=name;},close:()=>{d.removeEventListener('cancel',cancel);d.close();}};}
 function backupCounts(c){return `<p>${t('文件数量')}：${c.files} · ${t('记录数量')}：${c.records} · ${t('录音数量')}：${c.recordings}</p><p>${t('录音数据量')}：${(c.audioBytes/1048576).toFixed(2)} MiB · ${t('备份数据量')}：${(c.bytes/1048576).toFixed(2)} MiB</p>`;}
+
+async function checkRestoreDestination(vault,mode,username,bytes){
+ if(vault.key||vault.authenticating||vault.mode!==mode)throw new Error('请先注销当前账号后再切换模式。');
+ if(await restoreAccountExists(mode,username))throw new Error('目标账号已存在，请改用新账号。');
+ const space=restoreCapacity(bytes,(await vault.usage()).available);
+ if(space.insufficient)throw Object.assign(new Error('估计空间不足，未开始恢复。'),{space});
+ return space;
+}
+export async function preflightRestore(vault,{username,password,file}){
+ const context=vault.context(),mode=context.mode,files=Array.from(file),name=normalizeAccount(username);
+ if(vault.key||vault.authenticating)throw new Error('请先注销当前账号后再切换模式。');
+ const counts=await verifyForRestore(vault,files,password,context);
+ const space=await checkRestoreDestination(vault,mode,name,counts.bytes);
+ vault.assertContext(context);
+ return {username:name,mode,counts,...space};
+}
+function restoreSpace({required,available}){
+ const amount=bytes=>bytes===null?t('未知'):(bytes/1048576).toFixed(2)+' MiB';
+ return `<p>${t('预计所需空间')} <bdi>${amount(required)}</bdi> · ${t('估计可用空间')} <bdi>${amount(available)}</bdi></p>${available===null?'<p class="muted">'+t('可用空间未知，恢复时仍可能失败。')+'</p>':''}`;
+}
+async function confirmRestore(form){
+ const context=device.context(),d=document.querySelector('#modal');
+ // Keep only the selected File objects and password in this call. A cancelled check never enters restore.
+ d.innerHTML=`<div class="modal-head"><h2>${t('恢复预检')}</h2></div><div class="modal-body" role="status">${t('正在核验，尚未写入资料。')}</div><div class="modal-foot">${button('close-modal','取消')}</div>`;
+ const progress=d.firstElementChild;
+ d.showModal();
+ try{
+  const review=await preflightRestore(device,form);
+  if(!d.open||d.firstElementChild!==progress)return;
+  device.assertContext(context);
+  const {username,mode,counts}=review;
+  const accepted=await ask('恢复预检',`<section id="restore-preview"><p class="notice">${t('备份核验通过')} · ${t(mode==='personal'?'个人':'机构／医院')} · <bdi>${esc(username)}</bdi></p>${backupCounts(counts)}${restoreSpace(review)}<p>${t('确认后才会新建账号并写入资料。')}</p></section>`,'确认恢复');
+  if(!accepted)return;
+  device.assertContext(context);
+  await checkRestoreDestination(device,mode,username,counts.bytes);
+  device.assertContext(context);
+ }catch(error){
+  if(!d.open&&d.firstElementChild===progress)return;
+  const parts=error.parts?'<p><bdi>'+error.parts.slice(0,20).map(n=>String(n).padStart(6,'0')).join(', ')+(error.parts.length>20?' …':'')+'</bdi></p>':'';
+  const message=error.name==='Error'?error.message:'本机脱机存储不可用，请使用支持加密存储的普通浏览器窗口。';
+  await ask('恢复预检','<section id="restore-blocked"><p role="alert">'+esc(t(message))+'</p>'+parts+(error.space?restoreSpace(error.space):'')+'</section>','关闭');
+  return;
+ }
+ // Existing restore re-verifies the files and checks the target again under the write lock.
+ return authenticateAccount(device,form);
+}
 export async function offlineAction(a,id){if(['offline-connect','offline-pull','offline-push','offline-authorization'].includes(a))requireNetworkDeployment();if(!a.startsWith('offline-')&&!a.startsWith('account-'))return false;if(busy)throw new Error('正在处理资料，请等待当前操作完成。');if(hooks.recording())throw new Error('请先结束并保存当前录音。');busy=true;try{
  if(a==='account-create'||a==='account-login'){if(device.key||device.authenticating)throw new Error('请先注销当前账号后再切换模式。');hooks.auth(a==='account-login');return true;}
  if(a==='offline-mode'){device.selectMode(id);online=false;hooks.auth(await accountStatus(device.mode));return true;}
@@ -68,7 +115,15 @@ export async function offlineAction(a,id){if(['offline-connect','offline-pull','
   const f=await ask('建立本机脱机工作区',`<p>${t('本机密码与服务器密码可以不同；原有服务器资料不会自动复制或删除。')}</p>${field('clinician','记录者姓名')}${field('password','本机工作区密码','password')}${field('repeat','再次输入密码','password')}`,'建立本机工作区');if(!f)return true;if(f.get('password')!==f.get('repeat'))throw new Error('两次密码不一致');
   const workspace=await device.setup(f.get('password'),f.get('clinician'));local=true;online=false;await hooks.enter(workspace);hooks.notice(t('本机工作区已建立；可在设置中联网并手动下载已有资料。'));
  }
- if(a==='offline-restore'){await ready();const f=await ask('恢复本机加密备份',`<p>${t('恢复到新账号；不会覆盖已有账号资料。')}</p>${field('username','账号')}${backupFilesField()}${field('password','备份密码','password')}`,'核验并恢复');if(!f)return true;const workspace=await authenticateAccount(device,{username:f.get('username'),password:f.get('password'),file:f.getAll('file')});local=true;online=false;await hooks.enter(workspace);}
+ if(a==='offline-restore'){
+  await ready();
+  const f=await ask('恢复本机加密备份',`<p>${t('恢复到新账号；不会覆盖已有账号资料。')}</p>${field('username','账号')}${backupFilesField()}${field('password','备份密码','password')}`,'开始核验');
+  if(!f)return true;
+  const form={username:f.get('username'),password:f.get('password'),file:f.getAll('file')};
+  const workspace=await confirmRestore(form);
+  if(!workspace)return true;
+  local=true;online=false;await hooks.enter(workspace);
+ }
  if(a==='offline-connect'){
   const s=await device.state();const f=await ask('确认切换为联网',`<p>${t('连接目标')}：<bdi>${esc(location.origin)}</bdi></p><p>${t('本次只允许连接，不自动上传记录或录音。')}</p><p>${t('云端识别和外部发送仍须另行确认。')}</p><p>${t('本机记录数量')}：${s.records.filter(r=>!['voiceDraft','reflection'].includes(r.type)).length}</p><p><b>${t(device.mode==='personal'?'个人联网授权':'机构／医院联网授权')}</b></p>${field('password','独立联网授权密码','password')}<details><summary>${t('首次配置本机服务器')}</summary>${check('create',t('在本机建立此模式的服务器工作区'))}<p>${t('机构服务器由管理员预先配置；不能从远程浏览器建立。')}</p></details><p>${t('本次授权记录及此前待发送记录将提交到本模式的预留接收端；不包含患者资料和密码。')}</p>`,'确认联网');if(!f){await device.authorization('cancelled');return true;}await remote.connect(f.get('password'),f.has('create'));online=true;await hooks.refresh();
  }

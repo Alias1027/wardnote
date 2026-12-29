@@ -4,6 +4,20 @@
 
 Historical feature baseline: version **0.6.15**, 2026-10-21 (Asia/Shanghai). This is an evaluated prototype, not a hospital identity platform or a certified medical record system.
 
+## 自 0.6.17 UI r3 起 / Available since UI r3
+
+**跨日录入**　前一日未完成的语音草稿仍保留原文。再次操作时，先核对患者、目标日期及同日序号，选择保留原目标或改选今天。选择后需重新勾选候选内容。目标记录已被修改时须重新生成并复核。改选当天不会立即建一条空查房记录。
+
+**查看来源变化**　当患者摘要、阶段摘要或 SBAR 交接预览提示来源已变时，可按需展开变化明细，回看本次住院中仍可用的原文。检查按原报告显示采样时间，无法判定时保留待核实状态。查看明细不会改写摘要、核对状态或手工批注。老摘要只能按已保存的来源信息比对。
+
+**先预检再恢复**　在登录页面选对账号模式、未使用的账号名、备份文件和原密码。分卷格式需同时选择清单和全部分卷。旧版单文件 JSON 也可预检。核对数量与容量提示后才确认。取消不建账号。可用容量取自浏览器估算，所需空间按备份字节数的 1.25 倍再加 1 MiB 估算。容量未知时请先核实存储空间，实际恢复仍可能因配额或设备限制中断。保管好原件并单独演练恢复。
+
+**Dictation**  When a draft spans two dates, verify the patient, date and same-day entry number. Keep the original destination or switch to today. Check the candidates again before insertion. A stale destination requires new candidates. Selecting today does not immediately create a note.
+
+**Changed sources**  On a stale patient brief, period summary or SBAR handoff, inspect the changed sources and open available text from the same admission. Samples retain their reported timestamps. Viewing changes preserves manual edits and review status. Older summaries can only be checked against the source information they contain.
+
+**Restore**  Sign out and choose the original account mode, a new local username and the original backup password. Select either the manifest with all parts or a legacy JSON backup. Check the preview before confirming. Cancelling does not create an account. The storage check compares the browser estimate with 1.25 times the backup size plus 1 MiB. Available space may be unknown, and device or quota limits can still interrupt the restore. Keep the original backup and test recovery separately.
+
 ## 使用方式
 
 1. 在可信 HTTPS 地址或电脑本机 `localhost` 首次打开，等待应用资源准备完成。登录页选择「个人」或「机构／医院」，创建账号名及本机工作区密码；这个密码只用于解密当前浏览器内该模式、该账号的资料。

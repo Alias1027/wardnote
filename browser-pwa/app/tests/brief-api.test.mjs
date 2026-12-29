@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdirSync,mkdtempSync,rmSync} from 'node:fs';
@@ -8,7 +9,7 @@ import {blankNote} from '../public/domain.js';
 let app,base,cookie,csrf,e,n,b,dir;
 const root=resolve(import.meta.dirname,'../../work');
 async function request(path,method='GET',data){const res=await fetch(base+'/api'+path,{method,headers:{Origin:base,...(cookie?{Cookie:cookie,'X-CSRF-Token':csrf}:{}),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});const value=await res.json();return {res,value};}
-before(async()=>{mkdirSync(root,{recursive:true});dir=mkdtempSync(join(root,'brief-api-'));app=createApp({dataDir:dir});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+app.server.address().port;const setup=await request('/setup','POST',{clinician:'Synthetic reviewer',password:'synthetic-brief-api-password'});cookie=setup.res.headers.get('set-cookie').split(';')[0];csrf=setup.value.csrf;e=(await request('/records','POST',{type:'encounter',data:{displayName:'Synthetic',admitted:'2026-10-13'}})).value;n=(await request('/records','POST',{type:'note',encounterId:e.id,data:{...blankNote('initial'),fields:{hpi:'SOURCE_WORDING'}}})).value;});
+before(async()=>{mkdirSync(root,{recursive:true});dir=mkdtempSync(join(root,'brief-api-'));app=createApp({dataDir:dir});await listenForBrowser(app.server);base='http://127.0.0.1:'+app.server.address().port;const setup=await request('/setup','POST',{clinician:'Synthetic reviewer',password:'synthetic-brief-api-password'});cookie=setup.res.headers.get('set-cookie').split(';')[0];csrf=setup.value.csrf;e=(await request('/records','POST',{type:'encounter',data:{displayName:'Synthetic',admitted:'2026-10-13'}})).value;n=(await request('/records','POST',{type:'note',encounterId:e.id,data:{...blankNote('initial'),fields:{hpi:'SOURCE_WORDING'}}})).value;});
 after(async()=>{await app?.close();const rel=relative(root,dir);if(!rel||rel.startsWith('..'+sep))throw Error('Unsafe path');rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200});});
 test('server generation requires current brief version and explicit review',async()=>{
  const generated=await request('/briefs','POST',{encounterId:e.id,labelLanguage:'en'});assert.equal(generated.res.status,201);b=generated.value;assert.equal(b.data.review,null);assert.equal(b.data.fields.reason,'SOURCE_WORDING');assert.equal((await request('/records','POST',{type:'brief',encounterId:e.id,data:b.data})).res.status,400);assert.equal((await request('/briefs','POST',{encounterId:e.id})).res.status,409);b=(await request('/records/'+b.id+'/verify','POST',{version:b.version})).value;assert.equal(b.data.review.clinician,'Synthetic reviewer');

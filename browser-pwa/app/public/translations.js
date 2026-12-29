@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 // Interface strings only; never translate stored clinical values.
 export const EN = {
+  "仅有日期": "Date only",
+  "未注明时区": "Time zone unspecified",
+  "已注明时区": "Time zone specified",
   "重新下载更新": "Download update again",
   "正在重新下载程序文件…": "Downloading program files again…",
   "检查更新": "Check for updates",
@@ -1221,5 +1224,21 @@ export const EN = {
   "保留现有关联": "Keep existing link",
   "关联临床问题（选填）": "Link a clinical problem (optional)",
   "手动选择对应问题；不按名称自动匹配。": "Select the relevant problem manually. Names are not matched automatically.",
-  "关联问题格式或患者归属不正确": "The problem link is invalid or belongs to a different patient."
+  "关联问题格式或患者归属不正确": "The problem link is invalid or belongs to a different patient.",
+  "请先确认跨日草稿的目标日期": "Confirm the date for this draft",
+  "保留原目标": "Keep original target",
+  "改选今天": "Use today",
+  "选择后请重新勾选，核对后才写入。": "Check the items again. Nothing is written until you confirm.",
+  "查看来源变化": "View source changes",
+  "已移出当前来源范围": "No longer in scope",
+  "恢复预检": "Restore check",
+  "正在核验，尚未写入资料。": "Checking the backup. No data has been written.",
+  "确认后才会新建账号并写入资料。": "The account and its data will be saved only after you confirm.",
+  "确认恢复": "Confirm restore",
+  "未选齐分卷": "Missing parts",
+  "分卷校验失败": "Parts that failed verification",
+  "预计所需空间": "Estimated space needed",
+  "估计空间不足，未开始恢复。": "Estimated space is insufficient. Restore has not started.",
+  "可用空间未知，恢复时仍可能失败。": "Free space is unknown. Restore may still fail.",
+  "目标账号已存在，请改用新账号。": "This account already exists. Choose a new account name."
 };

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync,symlinkSync} from 'node:fs';
@@ -49,7 +50,7 @@ async function launchFixture(version,fn){
  try{
   mkdirSync(join(dir,'app'));writeFileSync(join(dir,'app/package.json'),JSON.stringify({version:'0.0.1'}));
   const script=join(dir,'launch.ps1');writeFileSync(script,readFileSync(resolve(import.meta.dirname,'../../启动应用.ps1')));
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  await listenForBrowser(server);
   const port=server.address().port;
   const run=async({startupDelayMilliseconds=0}={})=>{
    const shell=join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe');

@@ -56,3 +56,115 @@ test('patient order is numeric by bed, independent of locale, deterministic and 
  const records=[a,c,d,current,b],before=JSON.stringify(records);
  assert.deepEqual(orderedPatients(records).map(r=>r.id),['b','d','a','c']);assert.equal(JSON.stringify(records),before);
 });
+
+test('editing an earlier round never replaces the latest round in a brief or the default voice target',async()=>{
+ const {composeBrief,briefStale}=await import('../public/patient-brief.js');
+ const {routingSnapshot}=await import('../public/voice-routing.js');
+ const amended={...prev,updatedAt:at('13'),version:2};
+ for(const kind of ['daily','initial']){
+  const older={...amended,data:{...amended.data,kind,fields:{course:'EARLIER',hpi:'EARLIER'}}};
+  const newer={...current,data:{...current.data,kind,problems:[],fields:{course:'CURRENT',hpi:'CURRENT'}}};
+  const stale=composeBrief([older],'e');
+  for(const pair of [[older,newer],[newer,older]]){
+   const brief=composeBrief(pair,'e');
+   assert.equal(brief.fields[kind==='daily'?'status':'reason'],'CURRENT');
+   assert.deepEqual(brief.sources.map(x=>x.id),[newer.id]);
+   assert.equal(briefStale({encounterId:'e',data:stale},pair),true);
+   assert.equal(routingSnapshot(pair,'e','',newer.data.date).targets[kind].id,newer.id);
+   assert.equal(routingSnapshot(pair,'e',older.id,newer.data.date).targets[kind].id,older.id);
+   assert.ok(composeHandoff(e,pair,'en',at('14')).text.includes('CURRENT'));
+   assert.equal(composeBrief([older,{...newer,data:{...newer.data,fields:{},problems:[]}}],'e').entries.length,0);
+  }
+ }
+});
+test('a missing, deleted or foreign round cannot borrow a previous round or render feedback',async()=>{
+ const {roundFeedback}=await import('../public/continuity.js');
+ const {changesCard}=await import('../public/continuity-ui.js');
+ for(const missing of [null,{...current,encounterId:'other'},{...current,data:{...current.data,deletedAt:at('11')}}]){
+  const rows=[prev,missing].filter(Boolean);
+  assert.equal(roundChanges(rows,'e',current.id).previous,undefined);
+  assert.equal(roundFeedback(rows,'e',current.id).previous,null);
+  assert.doesNotMatch(changesCard(rows,'e',current.id),/No fever|data-action="continuity-source"/);
+ }
+});
+
+test('period source details isolate one encounter, show exact sample times and preserve edited text',async()=>{
+ const {composeSummary,sourceDifferences}=await import('../public/domain.js');
+ const {sourceChangesContent,periodSources}=await import('../public/continuity-ui.js');
+ const result=r('a','lab',{name:'Synthetic <test>',value:'5',sampledAt:'2026-10-18T06:30:12+08:00'});
+ const moved=r('b','lab',{...result.data,name:'moved'});
+ const missing=r('c','memo',{title:'not shown'}),foreign=r('foreign','memo',{title:'foreign title'});
+ const old=[e,current,result,moved,missing,foreign];
+ const s=r('summary','summary',{...composeSummary(e,old,'2026-10-18','2026-10-18'),text:'manual edit'});
+ const rows=[e,current,{...result,version:2},{...moved,version:2,data:{...moved.data,sampledAt:'2026-10-19'}},
+   {...missing,data:{...missing.data,deletedAt:at('11')}},{...foreign,encounterId:'another'},
+   r('unknown','lab',{name:'unstamped',sampleTimeUnknown:true}),r('added','lab',{name:'fresh',sampledAt:'2026-10-18T09:01'}),
+   r('out','lab',{name:'outside',sampledAt:'2026-10-19'}),r('other','note',{kind:'daily',fields:{course:'hidden'}},'other')];
+ const before=structuredClone([s,rows]);
+ assert.deepEqual(sourceDifferences(s,old),[]);
+ assert.deepEqual(sourceDifferences(s,rows).map(x=>x.kind).sort(),['added','added','removed','unavailable','unavailable','updated']);
+ const html=sourceChangesContent(s,rows);
+ assert.match(html,/2026-10-18T06:30:12\+08:00/);
+ assert.match(html,/采样时间待核实/);assert.match(html,/Synthetic &lt;test&gt;/);
+ assert.match(html,/data-id="added"/);assert.match(html,/data-id="b"/);
+ for(const body of [html,periodSources(s,rows)])assert.doesNotMatch(body,/data-id="(?:foreign|c|other|out)"|not shown|foreign title|outside|hidden|<test>/);
+ assert.deepEqual([s,rows],before);
+ assert.equal(sourcesChanged(s,[...old.slice(0,-1),{...foreign,encounterId:'another'}]),true);
+ assert.equal(sourcesChanged(s,old.map(x=>x===missing?{...missing,data:{deletedAt:at('11')}}:x)),true);
+ const legacy=r('legacy','summary',{sources:s.data.sources,text:'legacy'});
+ assert.deepEqual(sourceDifferences(legacy,[...old,r('extra','lab',{})]),[]);
+});
+test('SBAR and brief changes include new and superseded sources without modifying manual text',async()=>{
+ const {composeBrief,editBrief}=await import('../public/patient-brief.js');
+ const {sourceDifferences}=await import('../public/domain.js');
+ const {sourceChangesContent}=await import('../public/continuity-ui.js');
+ const {setLanguage}=await import('../public/i18n.js');
+ const task=r('t','task',{title:'Review original',done:false});
+ const original=[e,prev,task],finished={...task,version:2,data:{...task.data,done:true}};
+ const old=composeBrief(original,'e'),b=r('brief','brief',editBrief(old,{...old.fields,reason:'manual text'}));
+ const sb=r('sbar','summary',composeHandoff(e,original));
+ const rows=[e,prev,current,finished,r('result','lab',{name:'New result',sampledAt:'2026-10-17'})];
+ assert.deepEqual(sourceDifferences(b,rows).map(x=>x.kind).sort(),['added','removed','removed']);
+ assert.deepEqual(sourceDifferences(sb,rows).map(x=>x.kind).sort(),['added','added','removed']);
+ assert.equal(b.data.fields.reason,'manual text');
+ assert.deepEqual(sourceDifferences(sb,original),[]);
+ try{
+  for(const code of languageCodes){
+   setLanguage(code);
+   const html=sourceChangesContent(sb,rows);
+   assert.match(html,/New result/);assert.match(html,/data-id="t"/);
+   if(code!=='zh')assert.doesNotMatch(html,/[\u3400-\u9fff]/,code);
+  }
+ }finally{setLanguage('zh');}
+});
+
+test('dashboard index matches clinical order, review state and task order without keeping previous renders',async()=>{
+ const {dashboardIndex,dailyNotes}=await import('../public/continuity.js');
+ const today=prev.data.date,second=r('other','encounter',{discharged:today},'');
+ const first=r('z','task',{done:false}),last=r('a','task',{done:false});
+ const two=r('n','note',{...prev.data,review:{by:'fixture'}},'other');
+ const tie=r('zzz','note',{...current.data,review:{by:'fixture'}},'e','10');
+ const rows=[current,first,r('done','task',{done:true}),second,prev,two,e,last,tie,
+  r('removed','note',{...current.data,deletedAt:at('12')},'e','14'),
+  r('initial','note',{kind:'initial',date:today},'e','15'),
+  r('legacy','reflection',{},''),r('outside','task',{done:false},'absent')];
+ const view=dashboardIndex(rows,today);
+ assert.deepEqual(view.patients,[second,e]);
+ assert.deepEqual(view.tasks.map(t=>t.id),['z','a','outside']);
+ assert.deepEqual(view.legacy.map(t=>t.id),['legacy']);
+ for(const id of ['e','other']){
+  const group=view.byId.get(id);
+  assert.equal(group.last,dailyNotes(rows,id)[0]);
+  assert.equal(group.hasToday,true);
+  assert.equal(group.reviewed,id==='other');
+ }
+ assert.deepEqual(view.byId.get('e').tasks,[first,last]);
+ first.data.done=true;
+ prev.data.review=current.data.review={by:'fixture'};
+ const fresh=dashboardIndex(rows,today);
+ assert.equal(fresh.byId.get('e').reviewed,true);
+ assert.deepEqual(fresh.byId.get('e').tasks,[last]);
+ const tomorrow=dashboardIndex(rows,'2026-10-19').byId.get('e');
+ assert.equal(tomorrow.hasToday,false);assert.equal(tomorrow.reviewed,false);
+ assert.equal(dashboardIndex([second],today).byId.has('e'),false);
+});

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -8,8 +9,8 @@ import {createApp} from '../server.mjs';
 import {blankNote} from '../public/domain.js';
 
 test('ASR API persists optional segments; invalid responses preserve prior transcript and encrypted original',async()=>{
- let invalid=false;const mock=http.createServer(async(req,res)=>{for await(const ignored of req){}res.setHeader('Content-Type','application/json');res.end(JSON.stringify({text:'No pain.',segments:[{text:invalid?'Invented words':'No pain.',start:1,end:3,speaker:'A'}]}));});await new Promise(r=>mock.listen(0,'127.0.0.1',r));
- const root=resolve(import.meta.dirname,'../../work');mkdirSync(root,{recursive:true});const dir=mkdtempSync(join(root,'evidence-api-'));const app=createApp({dataDir:dir,config:{transcribeUrl:`http://127.0.0.1:${mock.address().port}/transcribe`}});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${app.server.address().port}`;let csrf='',cookie='';
+ let invalid=false;const mock=http.createServer(async(req,res)=>{for await(const ignored of req){}res.setHeader('Content-Type','application/json');res.end(JSON.stringify({text:'No pain.',segments:[{text:invalid?'Invented words':'No pain.',start:1,end:3,speaker:'A'}]}));});await listenForBrowser(mock);
+ const root=resolve(import.meta.dirname,'../../work');mkdirSync(root,{recursive:true});const dir=mkdtempSync(join(root,'evidence-api-'));const app=createApp({dataDir:dir,config:{transcribeUrl:`http://127.0.0.1:${mock.address().port}/transcribe`}});await listenForBrowser(app.server);const base=`http://127.0.0.1:${app.server.address().port}`;let csrf='',cookie='';
  const post=async(path,data)=>{const res=await fetch(base+'/api'+path,{method:'POST',headers:{Origin:base,'Content-Type':'application/json','X-CSRF-Token':csrf,Cookie:cookie},body:JSON.stringify(data)});return {res,data:await res.json()};};
  try{
   const setup=await post('/setup',{password:'fictional-evidence-password',clinician:'Fixture'});csrf=setup.data.csrf;cookie=setup.res.headers.get('set-cookie').split(';')[0];const e=app.vault.create('encounter','',{displayName:'Fixture',admitted:'2026-10-16'});

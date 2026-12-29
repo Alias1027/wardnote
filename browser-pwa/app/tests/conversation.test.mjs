@@ -1,3 +1,4 @@
+import {listenForBrowser} from './browser-test-server.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -5,7 +6,7 @@ import {routeCandidates,routingSnapshot,planVoiceRoute} from '../public/voice-ro
 import {conversationCandidates,completeConversationReview,reviewReason} from '../public/voice-conversation.js';
 import {groundCandidates,evidenceFor,audioEvidence} from '../public/voice-evidence.js';
 import {modelDraft} from '../lib/model-service.mjs';
-import {blankNote} from '../public/domain.js';
+import {blankNote,dateLocal} from '../public/domain.js';
 import {validate} from '../public/record-validation.js';
 import {languageCodes} from '../public/languages.js';
 import {translate} from '../public/locale-core.js';
@@ -50,7 +51,7 @@ test('model omissions are retained; repeated quotations never count as complete 
  assert.equal(completeConversationReview([],source)[0].text,source);
 });
 function fixture(){
- const date='2026-10-25',text=turns.join('\n'),at=date+'T08:00:00Z';
+ const date=dateLocal(),text=turns.join('\n'),at=date+'T08:00:00Z';
  const record=(id,type,data,encounterId='e')=>({id,type,data,encounterId,version:1,createdAt:at,updatedAt:at});
  const records=[record('e','encounter',{displayName:'Synthetic'},''),record('n','note',{...blankNote(),date})];
  const d=record('d','voiceDraft',{text,language:'original',inputMode:'conversation',noteId:'n',proposals:routeCandidates(text,'daily','conversation'),candidateSource:{...routingSnapshot(records,'e','n',date),text,language:'original',inputMode:'conversation',sourceId:null,sourceVersion:null}});
@@ -80,10 +81,47 @@ test('eight interfaces have mode and review labels',()=>{
  const labels=['整理模式','医生口述','医患对话','暂不纳入记录','疑似寒暄 · 请回看','语境或人物待核对','模型未采用的原文 · 请回看','移至待核对候选'];
  for(const lang of languageCodes)for(const label of labels){const value=translate(label,lang);assert.ok(value);if(lang!=='zh')assert.doesNotMatch(value,/[\u3400-\u9fff]/);}
 });
+
+test('eight-language greetings and mixed clinical utterances remain reviewable without losing context',()=>{
+ const samples=[
+  ['zh','您好','谢谢，但我上楼就喘。'],
+  ['en','Good morning','Thanks, but I feel faint when I stand.'],
+  ['es','Hola','Gracias, pero no puedo pagar el transporte.'],
+  ['fr','Bonjour','Merci, mais je vis seul depuis le départ de ma fille.'],
+  ['ru','Здравствуйте','Спасибо, но у моего брата был инфаркт.'],
+  ['ar','مرحبا','شكرا، لكنني لا أستطيع شراء الدواء.'],
+  ['hi','नमस्ते','धन्यवाद, लेकिन सीढ़ियाँ चढ़ने पर साँस फूलती है।'],
+  ['ur','سلام','شکریہ، لیکن مجھے دوا کا نام یاد نہیں۔']
+ ];
+ assert.deepEqual(new Set(samples.map(s=>s[0])),new Set(languageCodes));
+ for(const [lang,greeting,mixed] of samples){
+  const source=greeting+'\n'+mixed,p=routeCandidates(source,'initial','conversation');
+  assert.equal(p[0].reviewReason,'smalltalk',lang);assert.equal(p[1].reviewReason,'context',lang);
+  assert.deepEqual(p.map(p=>p.text),[greeting,mixed],lang);
+  assert.ok(p.every(p=>p.reviewOnly&&!p.use&&p.section===''),lang);
+  const raw=[{section:'hpi',text:mixed,quotes:[mixed]}];
+  const output=completeConversationReview(groundCandidates(raw,source),source,raw);
+  assert.ok(output.some(p=>p.reviewOnly&&p.text===greeting),lang);
+  assert.ok(output.every(p=>!p.use),lang);
+ }
+});
+
+test('model suggestions cannot promote short greetings or uncertain speaker context without review',()=>{
+ for(const source of ['Good morning.','Doctor: I have been sleeping badly.','Speaker A: 15 or 50 mg?']){
+  const raw=[{section:'course',text:source,quotes:[source],reviewOnly:false}];
+  const out=completeConversationReview(groundCandidates(raw,source),source,raw);
+  assert.ok(out[0].reviewOnly);assert.equal(out[0].use,false);assert.equal(out[0].text,source);
+ }
+ const source='Patient: My brother had a heart attack.\nPatient: No chest pain.';
+ const raw=[{section:'course',text:source,quotes:[source],reviewOnly:true}];
+ const out=completeConversationReview(groundCandidates(raw,source),source,raw);
+ assert.ok(out[0].reviewOnly);assert.equal(out[0].use,false);
+ assert.equal(out[0].quotes[0],source);
+});
 test('model adapter requests conversation safeguards, preserves omitted context and rejects fabricated quotes',async()=>{
  let request,reply=[];
  const service=http.createServer(async(req,res)=>{let body='';for await(const c of req)body+=c;request=JSON.parse(body);res.setHeader('Content-Type','application/json');res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({proposals:reply})}}]}));});
- await new Promise(r=>service.listen(0,'127.0.0.1',r));
+ await listenForBrowser(service);
  try{
   const config={llm:{enabled:true,provider:'custom',baseUrl:'http://127.0.0.1:'+service.address().port,model:'simulation'}},source=turns.join('\n');
   const empty=await modelDraft({text:source,inputMode:'conversation'},config);

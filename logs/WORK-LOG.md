@@ -144,3 +144,62 @@ Hosted browser workflows passed. The first hosted core run identified a new test
 
 ### 2026-10-26 — Release attachment simplification
 At the owner’s request, the v0.6.15-preview.3 download list is reduced to Windows portable, Android APK, static PWA, combined source, and one SHA256SUMS.txt. The redundant standalone main-source ZIP and five checksum sidecars are removed from this release only. The four retained deliverable assets, tag, software versions, signing identity and earlier releases remain unchanged. Chinese/English README and online release guidance now direct main-project developers to browser-pwa/ inside the combined source. Published archives retain their original documentation snapshot; this documentation-only follow-up does not rebuild or replace them. Local delivery originals, patient data, C-drive templates and private signing material are preserved.
+
+## 2026-11-15 · 双模式整理复核 / Conversation-mode recheck
+
+- 当前 Web/PWA 0.6.17 UI r1 / Android 0.1.6-preview 已包含医生口述和医患对话。本轮依据现存实现补充回归，不重复引入功能或改动运行版本。
+- 补充八语言短问候与临床混合句测试，核对原文保留、默认未勾选、回看内容不得直接采用。
+- 扩展实际浏览器路径：暂不纳入内容回听完整合成录音；独立账号加密备份恢复；核对、切换模式及编辑工作转写前后的完整音频 SHA-256 与原始转写不变。
+- 模拟对话核心10项和浏览器8项通过；全核心213项通过，1项POSIX专属检查跳过。相关流程和交付核验见本轮交付记录。
+- 界面继续复用一个模式下拉框和回看折叠区；八语言原文不随界面语言改写。没有新增实时/离线ASR、云同步或自动临床判定。
+- 所有测试使用虚构文本、合成音频和模拟服务；真实设备、母语临床审校、ASR与临床验证留待发布后反馈。本轮没有上传GitHub或替换历史发布附件。
+
+Current Web/PWA 0.6.17 UI r1 and Android 0.1.6-preview already include both input modes. This maintenance extends synthetic eight-language, complete-audio playback and isolated encrypted-backup regressions without changing runtime behavior or adding controls. Ten conversation core checks, eight conversation browser checks and 213 full core checks passed, with one POSIX-only check skipped. Related workflow and delivery checks are recorded with the delivery. Original text, held context and explicit clinician review remain required. No real ASR, device or clinical validation is claimed; no GitHub upload or historical asset replacement occurred in this maintenance.
+
+## 2026-12-12 · 同日查房、摘要及检验时间复查
+
+以 11 月 15 日双模式语音维护后的本地源码为基线，保留已有语音复核工作。Web 0.6.17 UI r2 仅在本机交付。Android 同步共用源码和版本显示，未生成或签署新 APK。
+
+- 补写较早一条查房后，默认语音目标、患者摘要和交接仍取同日最后建立的相应记录。主动选择的旧记录保留。同日同类记录用序号区分，序号不代表实际发生时间。当天任一查房尚未复核时，患者卡片和总表均提示待复核。
+- 记录缺失或已删除时不借用其他查房。阶段摘要复核时检查范围内补录的来源，保留旧摘要、原始时间和人工编辑。
+- 同一检查的带时区、未注明时区和仅有日期的结果分组显示。八种语言同步。明确时区的结果按实际时刻排序，未知时间不进入趋势。
+- 收紧 PWA 缓存版本核对。同步检查应用显示、跨端公共文件和打包版本。自检使用隔离副本、合成数据及 Windows 主机模拟，未进行真机或临床验证。已发布下载与历史记录保留。
+- 首轮完整回归发现 Node fetch 会拒绝操作系统分配的部分测试端口（bad port）。让 19 处本机测试监听复用既有高位回环端口分配和有限重试逻辑。未修改实际服务的端口或网络策略。
+- 补充边界验证。省略摘要起止日时按实际标示范围筛选。出现相同采样时刻或同日仅有日期的结果时在同一栏展示，保留最近三个不同时间点，避免按录入先后推测采样顺序。
+- 待复核清单按本次读取的住院记录分组，避免每份已核对摘要重复扫描全部患者。每次重新计算，不跨编辑或账户缓存。对比逐条复核、修订来源和补录结果，核对清单内容及顺序。
+- 20 位合成患者、30 天记录、200 份已核对阶段摘要的本机对照中，整理待复核清单的中位耗时由 40.4 ms 降至 17.3 ms。另有 80 组变更清单逐项一致。仅为本机函数测量。升级并断网重开后，1,221 条合成记录及测试音频一致。就绪测试的正常响应改用应用原有等待时间，保留无响应超时断言。
+
+## 2026-12-12 · UI r3 本机候选版
+
+- 跨日语音草稿显式核对目标日期与同日序号。保留原目标或改选今天后仍需医生核对。未确认前不填表。
+- 患者速览、阶段摘要和 SBAR 的变化明细按需打开。限定同次住院，保留原始检查时间、人工编辑及旧版来源边界。
+- 恢复前先只读检查分卷或旧版 JSON，提示文件、记录、音频与存储估计。选定未占用账号并再次确认后才进入原恢复流程。
+- 保留八种语言。增加可单独运行的合成负载演练，按 10 人 × 7 天、20 人 × 30 天和 20 人 × 90 天对照页面原速及四倍 CPU 降速。测试说明见 Web 验证文档。
+- 保持本机交付。历史安装包、签名、正式数据和模板均不纳入本轮修改，不代表真机、医院或临床验证。
+
+### 本机回归结果 · UI r3
+
+- Windows 本机核心测试通过 229 项，失败 0 项，按平台跳过进程信号测试 1 项。浏览器 25 组共 362 个检查点通过，含八语言、移动宽度、跨日目标、来源变化、取消预检和异常备份。
+- Android 宿主测试通过 20 项核心测试和 21 个浏览器及升级检查点，含 18 MiB 合成音频的分卷恢复。本轮更新共用源码，未构建、重签或替换 APK。
+- 六组断网负载演练完成，逐床核对 100 次编辑，30 次恢复到全新测试账号，记录摘要均匹配。最大一组为 20 名虚构患者各 90 天，共 3,620 条记录。页面 CPU 四倍降速时，编辑并返回工作台的中位耗时为 1.99 秒。详见本机交付说明。
+- 本次仅为本机模拟，未接入外部系统或处理真实临床资料。页面 CPU 降速不模拟内存限制、移动系统后台回收或实际临床使用。
+
+## 2026-12-12 · Web 0.6.17 UI r4 工作台与保存性能 / Local dashboard performance
+
+- 已绑定账号正常重登仅在元数据和解锁后的工作区账号均匹配时省略重复绑定。保留解锁和最新状态各一次读取、默认脱机、写锁与版本检查。优化标准 Base64 数据转换，保留老设备兼容路径。
+- 工作台每轮渲染建立临时索引，保留同日多条查房复核和待办顺序。返回列表前等待保存完成。失败留在原页，保存期间输入的后续修改仍须成功写入。
+- 使用相同脚本在隔离的 Edge 中分别测量 r3 和 r4。六组登录和编辑返回的中位耗时均下降。20 人 × 90 天、页面 CPU 四倍降速时，登录从 4,743.1 降至 1,183.2 毫秒，编辑后返回工作台从 1,465.7 降至 436.8 毫秒。该组断网冷开、打开患者分别增加约 149 和 28 毫秒。未设定真机速度目标。
+- 本机测试通过 231 项核心测试（1 项按平台跳过）、25 组浏览器测试共 366 个检查点、20 项 Android 核心测试及 21 个宿主交互与升级检查点。校验历史文件时仅统一 CRLF 与 LF，核验变动范围及其余加密写入逻辑。
+- 本轮为本机候选版。保留八种界面语言、既有数据格式和已发布附件，未生成 APK 或公开新版本。所有测试使用虚构资料，不能替代真实设备和临床验证。
+
+Bound sign-in avoids redundant state rewrites. The census uses a per-render index. Saving still waits for durable writes, including edits made during a pending save. In six synthetic runs at normal and throttled tab CPU speeds, median sign-in and edit-to-dashboard times fell. Offline launch and patient opening varied. This local build has no new signed APK or hosted release.
+
+## 2026-12-29 · Web 0.6.17 UI r5 · 患者记录 / Patient notes
+
+本机维护。延迟生成表单，只生成所选类型。按批次读取日期偏好，只复用通过校验的显示设置，不缓存患者资料。修正数组型日期顺序导致列表渲染失败。上次计划反馈和查房变化使用同一次比较。保留原始记录、时区语义和存储协议，刷新离线缓存。合成测试范围详见本机交付记录，未发布 APK 或 GitHub 版本。
+
+## 2026-12-29 · Web 0.6.17 UI r6 · Android 0.1.7-preview
+
+本机候选版沿用 r5 的数据读写与表单逻辑。区分桌面表格、平板抽屉导航与窄屏按床位排列的患者清单。复苏、过敏、防护信息移到摘要之前。工作台搜索支持无匹配提示，保留八种语言与离线界面。Android 版使用递增的安装版本号 8。正式下载仍指向历史发布。桌面浏览器仿真不能代替真机和临床验证。
+
+The local interface preview keeps the r5 data model and separates screen layout from print styles. The responsive census uses the same records and search controls on all devices. Existing public release files remain unchanged.
