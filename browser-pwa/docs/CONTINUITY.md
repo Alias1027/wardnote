@@ -1,3 +1,39 @@
+# 连续照护与交接 / Continuity of care and handoffs
+
+Web 0.6.17 UI r7 · Android Offline / Connect 0.1.8-preview (9) · 技术预发布 / Technical pre-release
+
+## 在原有页面使用
+
+1. 新建患者时病情默认为“尚未评估”。旧记录保留原值，旧版已存的“稳定”可能来自旧默认值，请复核。打开“关联既往就诊”选择一个既往就诊并核对两个标识，关联其所在组。患者姓名相同不会触发合并。误关联时在患者资料中将本次解除，再按需重新关联。旧记录不作批量转换。只有同一工作区内已建立的关联能串联历史。
+2. 患者页展开“连续照护”。本机患者码仅编码随机标识，仍应作为敏感资料保管。在“患者管理”输入或粘贴代码，支持 BarcodeDetector 的设备可选取二维码图片。核实患者后进入对应就诊。代码不能跨工作区查询资料，也不能代替身份核对。
+3. “既往就诊”可查看关联记录、经复核的病历和跨次趋势。相同指标名、单位且采样时间明确、已核对的结果才会放在一起。无单位换算、自动诊断或历史用药自动沿用。使用“用药变化”记录开始、调整、停用及复核，仅作工作备忘。随访日期到期后，工作台列出需跟进的患者，含出院患者。需手动完成或改期，无系统后台通知。
+4. “转诊摘要”和“出院摘要”从已核对的病历、用药及未完成事项起草，可手改，补充接收情况后重新核对。摘要不会包含全部来源细节。改动来源会停用旧版打印及传输，需核对新旧内容。浏览器支持打印。Android 客户端不提供此处打印。核对属于工作记录，不构成正式签署。
+5. “核对与交接”生成 SBAR，复核后可手记接收人、澄清意见或导出交接包。回执仅针对特定版本，不能代替正式交班或完成待办。本地手记不验证签收者身份。可选病区另有独立授权及具名回复。
+6. 本次就诊加密包或交接包（.wnx，最多 2 MiB）使用独立的 12–200 字符口令，另行传递，需核实发送方及授权。预览后在本地工作区“数据管理”导入到隔离的只读收件箱。仅导出选定就诊允许的字段或一份已核对的交接，排除音频、私人备忘、教学复盘和未核对的病历草稿。检查和任务可以仍待核对。请防止转述内容中包含敏感信息。接收资料不会自动并入患者档案，重复或旧版会被拒绝。加密不能认证发送人。工作区备份包含该收件箱。
+7. “设置与帮助”分卷备份默认完整，空间不足时可选择文字备份。后者保留记录、转写及录音元数据，不包含音频，不能用于找回原声。仅向新的空账号恢复，先核验所有分卷和清单，保护原设备和完整备份。单次就诊存储视图估算当前记录及原声，未计索引、历史版本、密文开销与备份。仅按既有保留策略处理原声，没有新增自动清理。
+8. 机构账号在“数据管理”或已复核的 SBAR 进入病区交接。完整 Node 服务由管理员启用。独立人员登录、显式确认、按需刷新。接收范围默认留空，必须选择一名有回复权限的接收人或明确选择全病区。可勾选附带当次就诊的只读资料（上限 96 KiB），含患者信息、背景、已核对病历、检查、用药变化和待办。超出时仅能发布 SBAR，或另行使用离线加密包。病区共享内容对今后加入的授权成员也可见。定向内容只供发送人、接收人访问。原作者可发布同一来源的新版本，其他具名人员按权限阅读、追加回复或澄清。发布后原数据的更改不会追溯到已发送版本。禁用实时共编和共享密码。参阅 [部署与撤权](TEAM.md)。
+
+## 文件接口及限制
+
+“病例库 · 导出 JSON”只在本机预览后生成明文 wardnote/1 文件，可能含姓名、出生日期、就诊号及可识别叙述，并未自动脱敏。请先获得授权、核实正文后按当地要求去标识化。经本机病例库导入器检查兼容，无自动上传、群体登记或回写。Connect 只保存允许的加密文件。正式医嘱预留 [只读上下文协议](clinical-context.schema.json)，仅为独立开发参考，未启用传输、开立、执行、签署及结算。机构使用及定制仍适用现行许可。
+
+建议先用虚构病例试用。初次使用网络版需可信站点，离线版无需网络权限。新旧程序间切换前先核验完整备份，旧版可能不识别新记录或文字备份，避免用旧版继续写入新版工作区。备份不能替代临床机构正式流程。
+
+## English
+
+New encounters start as not yet assessed. Check old “Stable” entries. Select a prior encounter only after checking two identifiers. An explicit link groups visits within one local workspace. Unlink a mistaken visit before linking it again. Local QR codes carry a random identifier. Type or paste it, or select a QR image on supported browsers. Treat codes as sensitive and check the patient independently.
+
+Open Continuity of care to review earlier visits, medication changes and reviewed results with matching names, units and known sample times. Due follow-ups appear on the dashboard, including after discharge. There are no background notifications. Review discharge or referral drafts after editing and after changes in source data. Printing is available in the browser. A manual handoff response refers to one reviewed SBAR version. It neither authenticates the recipient nor completes pending tasks.
+
+Review the selected visit or SBAR before exporting an encrypted .wnx file (2 MiB limit). Share its separate 12–200 character passphrase through a different channel. Verify the sender independently. Data management imports into a read-only inbox, without merging into local charts. Some tasks and labs may still require review. Audio, private memos, reflections and unreviewed note drafts are excluded. The inbox is included in workspace backups. Full backup remains the default. Text-only backups retain transcripts and metadata but cannot restore audio. Verify every part and manifest and restore into a new account only. Keep previous versions, devices and complete backups. Older versions may not handle new record types or text-only backups.
+
+The optional ward service requires a configured Node deployment and individually authorized institutional accounts. Choose one eligible recipient or explicitly select the ward. New members also see prior ward-wide posts. Optionally include a read-only visit snapshot up to 96 KiB. Publish reviewed handoffs explicitly, refresh on demand, and append named replies. Readers cannot edit. The source author can post a newer version. No live co-editing, shared login or automatic synchronization. Offline and static builds have no team service. Android Connect opens a separately approved HTTPS site and saves only supported encrypted files. It does not share Offline storage.
+
+The case library handoff exports plain JSON manually. It may identify patients. Review, obtain permission and protect or de-identify the file before sharing. The read-only order context schema is a design contract only. No order execution, automatic registry or real hospital integration is enabled. Use synthetic data for evaluation. Local tests do not establish clinical effectiveness or hardware compatibility.
+
+
+---
+
 # Continuity aids / 连续查房辅助
 
 WardNote 0.6.12 · 2026-10-18

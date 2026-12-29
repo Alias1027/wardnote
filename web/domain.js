@@ -3,7 +3,7 @@ import {briefSnapshot} from './patient-brief.js';
 import {translate,dictionaries} from './locale-core.js';
 import {PRE_ROUND,labSampleTime,undatedLabs} from './worksheet-ui.js';
 export const VERSION = '0.6.17';
-export const UI_REVISION = 'r6';
+export const UI_REVISION = 'r7';
 export const TEMPLATE_REVISION = 'V007';
 export const REFLECTION_FIELDS = [
   ['reason','为什么这样判断','当时已掌握的支持与反对证据；与后来获知的信息分开。'],
@@ -107,7 +107,7 @@ function inPeriod(r,from,to){
 // may retain IDs for records that are no longer available on this device.
 export function belongsToSource(r,id){
   if(!r||r.data.deletedAt||!id)return false;
-  return r.type==='encounter'?r.id===id:r.encounterId===id&&['note','background','task','lab','recording','memo'].includes(r.type);
+  return r.type==='encounter'?r.id===id:r.encounterId===id&&['note','background','task','lab','recording','memo','medEvent'].includes(r.type);
 }
 function datedOrUncertain(r,from,to){
   return !!to&&(inPeriod(r,from,to)||r.type==='lab'&&!labSampleTime(r.data));

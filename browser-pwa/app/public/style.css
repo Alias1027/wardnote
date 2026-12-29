@@ -587,3 +587,11 @@ dialog.note-tools-drawer{position:fixed;inset-block:0;inset-inline-start:auto;in
  .floating-panel{max-height:calc(100dvh - 95px)}
 }
 @media (prefers-reduced-motion:reduce){.btn,.tab,.nav-item,.sidebar{transition:none}}
+
+.care-fold{margin-block:.6rem;padding-block:.35rem;min-width:0;overflow-wrap:anywhere}
+.care-fold>summary{font-weight:600;cursor:pointer;color:var(--green,#205747);padding-block:.3rem}
+.care-fold .actions{margin-block:.55rem;display:flex;gap:.5rem;flex-wrap:wrap}
+.care-fold .btn,.modal-body .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.care-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin-block:.5rem;font-size:.95em}
+.care-qr{width:min(16rem,100%);margin:1rem auto}.care-qr svg{display:block;width:100%;height:auto}
+.modal-body input[type=file]{max-width:100%}

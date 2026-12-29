@@ -3,6 +3,7 @@ import {planVoiceRoute,requireVoiceDay} from './public/voice-routing.js';
 import {composeBrief,currentBrief,briefStale,editBrief,briefHasContent} from './public/patient-brief.js';
 import {appliedEvidence} from './public/voice-evidence.js';
 import {authorizationService} from './lib/authorization.mjs';
+import {teamService} from './lib/team.mjs';
 import {syncService} from './lib/sync-service.mjs';
 import {editable,validate,validateTaskReferences} from './public/record-validation.js';
 import {isLanguage,isReportLanguage,localeAssets} from './public/languages.js';
@@ -29,6 +30,7 @@ function createWorkspace(options={}) {
   const dataDir=options.dataDir||resolve(HERE,'../data');
   const config={...options.config}; modelConfig(config);
   if(config.transcribeUrl) endpoint(config.transcribeUrl); if(config.exportUrl) endpoint(config.exportUrl);
+  const team=config.accountMode==='personal'?teamService(dataDir,config,options.teamSecrets,options.teamIdentity):null;
   const vault=new Vault(dataDir), sessions=new Map(), attempts=new Map();
   const sync=syncService(vault),authorization=authorizationService(vault,config.accountMode||'personal',config);
   function auth(req) {
@@ -62,6 +64,15 @@ function createWorkspace(options={}) {
       const url=new URL(req.url,origin), path=url.pathname;
       if(!['GET','HEAD'].includes(req.method)) {
         if(!req.headers.origin || (req.headers.origin!==origin && (!config.publicOrigin || req.headers.origin!==config.publicOrigin))) throw new AppError(403,'请求来源不匹配');
+      }
+      if(path.startsWith('/api/team/')){
+        if(!team)throw new AppError(404,'team_disabled');
+        const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+        const demo=local&&loopback&&req.headers.origin===origin;
+        const secure=config.publicOrigin==='https://'+host&&req.headers.origin===config.publicOrigin&&(local||req.socket.encrypted);
+        if(req.method!=='POST'||path!==req.url||(!demo&&!secure))throw new AppError(403,'team_denied');
+        if(!/^application\/json(\s*;|$)/i.test(req.headers['content-type']||''))throw new AppError(415,'team_json');
+        return json(await team.action(req,path.slice('/api/team/'.length),await body(req,256*1024)));
       }
       if(path==='/api/status'&&req.method==='GET') return json({app:'wardnote-local',initialized:vault.initialized,version:VERSION,accountMode:config.accountMode||'personal'});
       if(['/api/setup','/api/login'].includes(path)&&req.method==='POST') {
@@ -102,7 +113,7 @@ function createWorkspace(options={}) {
         if(path==='/api/records'&&req.method==='POST') {
           const {type,encounterId='',data}=await body(req); if(!editable.has(type)||['summary','brief'].includes(type)) throw new AppError(400,'记录类型不允许');
           if(type!=='encounter'&&(type!=='reflection'||encounterId))linked(encounterId);
-          validate(type,data,encounterId,type==='task'?vault.list():undefined); if(type==='note') {data.review=null;checkSources(data,encounterId);}
+          validate(type,data,encounterId,['task','receipt','transition'].includes(type)?vault.list():undefined); if(type==='note') {data.review=null;checkSources(data,encounterId);}
           if(type==='review') {
             const s=mustGet(data.summaryId,'summary'); if(s.encounterId!==encounterId||data.summaryVersion!==s.version||!s.data.review||sourcesChanged(s,vault.list()))throw new AppError(409,'请先完成当前摘要的医生核对');
             if(!['confirmed','corrections','unable','declined'].includes(data.status)||!data.scope?.trim()||!data.participant?.trim())throw new AppError(400,'请记录参与者、核对范围和状态');
@@ -123,8 +134,8 @@ function createWorkspace(options={}) {
         }
         let match=path.match(/^\/api\/records\/([\w-]+)$/);
         if(match&&req.method==='PUT') {
-          const old=mustGet(match[1]); if(!editable.has(old.type)||['review','resolution'].includes(old.type))throw new AppError(400,'此记录不能直接修改');
-          const {version,data:inputData}=await body(req); const data=old.type==='brief'?editBrief(old.data,inputData?.fields||{}):preserveHandoff(old.data,inputData); validate(old.type,data,old.encounterId,old.type==='task'?vault.list():undefined,old.data);
+          const old=mustGet(match[1]); if(!editable.has(old.type)||['review','resolution','receipt'].includes(old.type))throw new AppError(400,'此记录不能直接修改');
+          const {version,data:inputData}=await body(req); const data=old.type==='brief'?editBrief(old.data,inputData?.fields||{}):preserveHandoff(old.data,inputData); validate(old.type,data,old.encounterId,['task','receipt','transition'].includes(old.type)?vault.list():undefined,old.data);
           if(['note','summary'].includes(old.type)) {data.review=null; if(old.type==='summary'){data.sources=old.data.sources;data.pendingTaskSnapshot=old.data.pendingTaskSnapshot;data.from=old.data.from;data.to=old.data.to;} checkSources(data,old.encounterId,old.type==='summary');}
           const r=vault.update(old.id,version,data);vault.audit('record.updated',{id:r.id,version:r.version});return json(r);
         }
@@ -239,7 +250,7 @@ function createWorkspace(options={}) {
         throw new AppError(404,'接口不存在');
       }
       if(req.method!=='GET'&&req.method!=='HEAD')throw new AppError(405,'不支持此方法');
-      const allowed=['/voice-conversation.js','/project-introduction.js','/easy-start.js','/easy-start.css','/deployment-profile.js','/deployment-policy.js','/capture-storage.js','/device-readiness.js','/device-readiness-ui.js','/region-settings.js','/region-ui.js','/update-controller.css','/update-controller.js','/backup-segments.js','/continuity.js','/continuity-ui.js','/voice-routing.js','/project-info.js','/accounts.js','/patient-brief.js','/patient-brief-ui.js',...localeAssets,'/languages.js','/locale-core.js','/','/index.html','/app.js','/domain.js','/i18n.js','/translations.js','/worksheet-ui.js','/voice-evidence.js','/panel-layout.js','/offline-store.js','/offline-api.js','/offline-ui.js','/offline-sync.js','/sync-core.js','/record-validation.js','/style.css','/sw.js','/manifest.webmanifest','/icons/icon.svg','/icons/icon-192.png','/icons/icon-512.png'];
+      const allowed=['/care-text.js','/care.js','/patient-qr.js','/transfer.js','/follow.js','/ward-team.js','/voice-conversation.js','/project-introduction.js','/easy-start.js','/easy-start.css','/deployment-profile.js','/deployment-policy.js','/capture-storage.js','/device-readiness.js','/device-readiness-ui.js','/region-settings.js','/region-ui.js','/update-controller.css','/update-controller.js','/backup-segments.js','/continuity.js','/continuity-ui.js','/voice-routing.js','/project-info.js','/accounts.js','/patient-brief.js','/patient-brief-ui.js',...localeAssets,'/languages.js','/locale-core.js','/','/index.html','/app.js','/domain.js','/i18n.js','/translations.js','/worksheet-ui.js','/voice-evidence.js','/panel-layout.js','/offline-store.js','/offline-api.js','/offline-ui.js','/offline-sync.js','/sync-core.js','/record-validation.js','/style.css','/sw.js','/manifest.webmanifest','/icons/icon.svg','/icons/icon-192.png','/icons/icon-512.png'];
       if(!allowed.includes(path))throw new AppError(404,'页面不存在');
       const file=join(HERE,'public',path==='/'?'index.html':path.slice(1));
       res.setHeader('Content-Type',types.get(extname(file))||'application/octet-stream');if(path==='/sw.js')res.setHeader('Service-Worker-Allowed','/');
@@ -249,7 +260,8 @@ function createWorkspace(options={}) {
   const server=config.tls?https.createServer({key:readFileSync(config.tls.key),cert:readFileSync(config.tls.cert)},handler):http.createServer(handler);
   server.requestTimeout=240000; server.headersTimeout=30000;
   const sweep=setInterval(()=>{for(const [t,s]of sessions)if(Date.now()-s.last>30*60000||Date.now()-s.created>12*3600000)sessions.delete(t);if(!sessions.size&&vault.key)vault.lock();},60000);sweep.unref();
-  return {server,vault,handler,dispose:()=>{clearInterval(sweep);vault.close();},close:()=>new Promise(resolve=>{clearInterval(sweep);server.close(()=>{vault.close();resolve();});server.closeIdleConnections();})};
+  const dispose=()=>{clearInterval(sweep);team?.close();vault.close();};
+  return {server,vault,handler,dispose,close:()=>new Promise(resolve=>{server.close(()=>{dispose();resolve();});server.closeIdleConnections();})};
 }
 export function createApp(options={}) {
  const root=options.dataDir||resolve(HERE,'../data'),c=options.config||{};

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 import {VERSION,UI_REVISION} from './domain.js';
-export const ANDROID_VERSION='0.1.7-preview';
+export const ANDROID_VERSION='0.1.8-preview';
 import {language} from './i18n.js';
 import {androidText} from './android-strings.js';
 export const nt=key=>androidText(key,language());

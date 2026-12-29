@@ -1,3 +1,5 @@
+import {careText} from './care-text.js';
+import {language as careLanguage} from './i18n.js';
 // SPDX-License-Identifier: LicenseRef-WardNote-Personal-Noncommercial-1.0
 import {roundReview,roundFeedback,problemReferenceState} from './continuity.js';
 import {SCHEMAS,PROBLEM_FIELDS,sourceDifferences,belongsToSource} from './domain.js';
@@ -6,7 +8,7 @@ import {formatDate,formatDateTime} from './region-settings.js';
 import {labSampleTime} from './worksheet-ui.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=s=>'<bdi>'+esc(formatDateTime(s,locale()))+'</bdi>';
-const label=r=>t(r.type==='note'?(r.data.kind==='daily'?'查房':'初诊'):({task:'待办',lab:'检查与化验',background:'初诊与背景',memo:'备忘',recording:'语音备忘',encounter:'患者信息'})[r.type]||'记录');
+const label=r=>t(r.type==='note'?(r.data.kind==='daily'?'查房':'初诊'):({medEvent:'用药史',task:'待办',lab:'检查与化验',background:'初诊与背景',memo:'备忘',recording:'语音备忘',encounter:'患者信息'})[r.type]||'记录');
 const sourceButton=r=>'<button type="button" class="btn small quiet" data-action="continuity-source" data-id="'+esc(r.id)+'">'+esc(t('查看来源'))+'</button>';
 const stamp=r=>label(r)+' · '+(r.type==='lab'?(labSampleTime(r.data)?esc(formatDate(labSampleTime(r.data).slice(0,10),locale())):t('采样时间待核实')):esc(formatDate(r.data.date||'',locale())))+' · '+t('来源版本')+' '+r.version+' · '+time(r.updatedAt);
 const value=s=>'<p dir="auto" class="continuity-value">'+esc(s||t('未录入；请核实并补充。'))+'</p>';
@@ -36,6 +38,7 @@ export function changesCard(records,id,noteId,open=false){
 export function sourceContent(r){
  let body='';
  if(r.type==='note'||r.type==='background'){body=(SCHEMAS[r.data.kind]||SCHEMAS.background).filter(([k])=>r.data.fields?.[k]).map(([k,l])=>'<h3>'+t(l)+'</h3>'+value(r.data.fields[k])).join('');if(r.type==='note')body+=value(problems(r));}
+ else if(r.type==='medEvent')body=value([r.data.date,r.data.drug,careText(r.data.action,careLanguage()),r.data.dose,r.data.reason,r.data.response].filter(Boolean).join(' · '));
  else {const keys=r.type==='lab'?[['name','项目'],['value','原始结果'],['unit','单位'],['sampledAt','采样 / 检查时间'],['source','来源']]:r.type==='task'?[['title','待办'],['owner','负责人'],['due','到期时间'],['next','下一步 / 联系方式'],['outcome','结果 / 完成依据']]:r.type==='encounter'?[['displayName','姓名 / 研究代号'],['bed','床位'],['caseId','本次住院 / 就诊标识'],['codeStatus','复苏医嘱状态 / Code status'],['allergySummary','重要过敏 / 反应'],['precautions','隔离 / 防护及原因']]:[['title','标题'],['text','备忘'],['memo','语音备忘']];body=keys.filter(([k])=>r.data[k]).map(([k,l])=>'<h3>'+t(l)+'</h3>'+value(r.data[k])).join('');}
  if(r.type==='lab'&&!labSampleTime(r.data))body='<p class="review-note">'+t('采样时间待核实')+'</p>'+body;
  const status=r.type==='task'?(r.data.done?'已完成':'待跟进'):r.type==='lab'?(r.data.verified&&labSampleTime(r.data)?'原报告已核对':'待核对'):r.type==='note'?(r.data.review?'已复核':'待核对'):null;

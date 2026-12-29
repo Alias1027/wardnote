@@ -1,10 +1,14 @@
 # 整体预发布 / Combined pre-release
 
-当前整体预发布 / Current combined pre-release: **Web 0.6.17 UI r1 / Android 0.1.6-preview** · 2026-11-06 · [v0.6.17-preview.1](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.1). [本轮改动与边界 / Changes and limitations](../browser-pwa/docs/REASONING-UPDATE.md)。
+[Offline APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-android-0.1.8-preview.apk) · [Connect APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-connect-android-0.1.8-preview.apk) · [Connect 使用说明 / Connect guide](../android-connect/README.md)
 
-已发布统一预发布 / Published aligned release: [v0.6.17-preview.1](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.1) · 0.6.17 UI r1 + Android 0.1.6-preview; unchanged V007 PDFs retained.
+首次脱机使用请选择 Offline。Connect 是独立客户端，需部署可信 HTTPS 站点，无自动迁移。 / Choose Offline for an offline first launch. Connect requires a trusted HTTPS deployment and does not migrate local data.
 
-[本次范围 / Release scope](RELEASE-v0.6.17-preview.1.md) · [PDF原件 / Original PDFs](../pdf-templates/v007/README.md)
+当前整体预发布 / Current combined pre-release: **Web 0.6.17 UI r7 / Android 0.1.8-preview** · 2026-12-29 · [v0.6.17-preview.3](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.3). [本轮改动与边界 / Changes and limitations](../browser-pwa/docs/CONTINUITY.md)。
+
+已发布统一预发布 / Published aligned release: [v0.6.17-preview.3](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.3) · 0.6.17 UI r7 + Android 0.1.8-preview; unchanged V007 PDFs retained.
+
+[本次范围 / Release scope](RELEASE-v0.6.17-preview.3.md) · [PDF原件 / Original PDFs](../pdf-templates/v007/README.md)
 
 ## 太长不看
 
@@ -23,7 +27,7 @@
 
 **临床推理与反馈预发布（2026-11-06）：**
 
-- **已发布下载：** 主项目 **v0.6.17（UI r1）** 与 Android **0.1.6-preview**，收录于 `v0.6.17-preview.1`；V007 PDF 沿用上一版原件下载。
+- **已发布下载：** 主项目 **v0.6.17（UI r7）** 与 Android **0.1.8-preview**，收录于 `v0.6.17-preview.3`；V007 PDF 沿用上一版原件下载。
 - **历史版本：** UI r1／Android 0.1.2-preview／r1 的附件和标签完整保留；旧安装包不会因文档更新而变化。
 - PDF 未添加证书签名或加密；使用官方原件及 SHA-256 校验值进行逐字节比对。纸表编号与App版本分别管理；工程检查不代表真机或临床验证。
 
@@ -44,7 +48,7 @@ Built for medical students, residents, and other clinicians, it brings initial a
 
 **Clinical reasoning and feedback pre-release (2026-11-06):**
 
-- **Published downloads:** Main project **v0.6.17 (UI r1)** and Android **0.1.6-preview**, together in `v0.6.17-preview.1`; unchanged V007 PDFs retain their previous download.
+- **Published downloads:** Main project **v0.6.17 (UI r7)** and Android **0.1.8-preview**, together in `v0.6.17-preview.3`; unchanged V007 PDFs retain their previous download.
 - **History:** UI r1 / Android 0.1.2-preview/r1 assets and tags are preserved. Documentation edits do not change old installers.
 - No certificate signatures or encryption were added to the PDFs. Compare official originals using SHA-256. Worksheet and app versions are managed separately; engineering checks do not establish device or clinical validation.
 

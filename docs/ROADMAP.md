@@ -1,6 +1,10 @@
 # Android 后续方向 / Android roadmap
 
-当前整体预发布 / Current combined pre-release: **Web 0.6.17 UI r1 / Android 0.1.6-preview** · 2026-11-06 · [v0.6.17-preview.1](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.1). [本轮改动与边界 / Changes and limitations](../browser-pwa/docs/REASONING-UPDATE.md)。
+[Offline APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-android-0.1.8-preview.apk) · [Connect APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-connect-android-0.1.8-preview.apk) · [Connect 使用说明 / Connect guide](../android-connect/README.md)
+
+首次脱机使用请选择 Offline。Connect 是独立客户端，需部署可信 HTTPS 站点，无自动迁移。 / Choose Offline for an offline first launch. Connect requires a trusted HTTPS deployment and does not migrate local data.
+
+当前整体预发布 / Current combined pre-release: **Web 0.6.17 UI r7 / Android 0.1.8-preview** · 2026-12-29 · [v0.6.17-preview.3](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.3). [本轮改动与边界 / Changes and limitations](../browser-pwa/docs/CONTINUITY.md)。
 
 路线图初始基线 / Original roadmap baseline: Android **0.1.2-preview** · 2026-10-23
 

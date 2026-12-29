@@ -99,6 +99,7 @@ public final class MainActivity extends Activity {
                 picker.setType("*/*");
                 String[] types = params.getAcceptTypes();
                 if (types != null && types.length == 1 && types[0].equals("audio/*")) picker.setType("audio/*");
+                if (types != null && types.length == 1 && "image/*".equals(types[0])) picker.setType("image/*");
                 picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 try { startActivityForResult(picker, OPEN); }

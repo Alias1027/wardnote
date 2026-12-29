@@ -1,6 +1,14 @@
 # Android native shell / Android 原生容器
 
-当前整体预发布 / Current combined pre-release: **Web 0.6.17 UI r1 / Android 0.1.6-preview** · 2026-11-06 · [v0.6.17-preview.1](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.1). [本轮改动与边界 / Changes and limitations](../browser-pwa/docs/REASONING-UPDATE.md)。
+[Offline APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-android-0.1.8-preview.apk) · [Connect APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-connect-android-0.1.8-preview.apk) · [Connect 使用说明 / Connect guide](../android-connect/README.md)
+
+首次脱机使用请选择 Offline。Connect 是独立客户端，需部署可信 HTTPS 站点，无自动迁移。 / Choose Offline for an offline first launch. Connect requires a trusted HTTPS deployment and does not migrate local data.
+
+技术预发布版 **Android Offline 0.1.8-preview**（versionCode 9）沿用原应用标识与离线工作区，无联网权限。系统文件选择器可处理 `.wnx` 文件，解密和核对由本地网页完成。如有扫码入口，可选择已有图片，识别能力取决于系统 WebView，无法识别时手动输入。未增加相机权限。独立的 WardNote Connect 使用不同应用标识和站点工作区，不会自动读取此应用资料。
+
+The **Android Offline 0.1.8-preview** build (versionCode 9) keeps its original package, offline workspace and zero network permissions. The system picker handles `.wnx` files. The bundled page handles decryption and review. Select an existing image where QR import is available, or enter the code manually if WebView cannot decode it. No camera permission was added. WardNote Connect is a separate client with a distinct application ID and site workspace. It cannot automatically access this app’s records.
+
+历史预发布 / Historical pre-release · **Web 0.6.17 UI r7 / Android 0.1.8-preview** · 2026-12-29 · [v0.6.17-preview.3](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.3). [改动与边界 / Changes and limitations](../browser-pwa/docs/CONTINUITY.md)。
 
 This preview packages the WardNote web assets inside an Android application. It does not require a deployed website for first use. The fixed origin `https://appassets.androidplatform.net/` is intercepted locally; it is not a remote server. Web assets are updated only by installing a compatible APK. The existing browser/PWA distribution is separate.
 

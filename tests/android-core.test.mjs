@@ -111,6 +111,12 @@ test('native fork disables external services and SW activation, preserves crypto
  }
  for(const name of ['accounts.js','backup-segments.js']){
   const baseline=lf(readFileSync(original+'/'+name,'utf8')),updated=lf(read(name));
+  if(name==='backup-segments.js'){
+   assert.equal(createHash('sha256').update(updated).digest('hex'),'bd2f15219098d508b5f3da0a2b87bc5d71d545293daf5bfced2bdd6e0dcc0b6d','Reviewed full/text backup projection and restore checks');
+   assert.equal(updated,lf(readFileSync(new URL('../browser-pwa/app/public/'+name,import.meta.url),'utf8')));
+   assert.doesNotMatch(updated.slice(updated.indexOf('// Read-only restore preflight')),/readwrite|\.write\(|\.put\(|\.delete\(|\.clear\(|\.selectAccount\(|onAudio\s*:/);
+   continue;
+  }
   const checked=name==='accounts.js'?baselineRegion(updated,baseline,'   let unlocked;','   if(file)await device.restore','  }catch(error){device.invalidate();',
    '8b4e29155a347b206be71d79b7bc05202b029c8e5cc83cafda32f973a4fb3cc1'):updated;
   assert.equal(checked.slice(0,baseline.length),baseline,name+' outside the reviewed login change');
@@ -124,7 +130,7 @@ test('native fork disables external services and SW activation, preserves crypto
  assert.equal(lf(read('offline-store.js')),lf(readFileSync(new URL('../browser-pwa/app/public/offline-store.js',import.meta.url),'utf8')));
  let store=baselineRegion(lf(read('offline-store.js')),oldStore,'// Same padded, standard Base64','export const b64=','export async function digest',
   '94cf61828cc8a66f388243812d9740c15991a0adb5938155fc178327b381b2ab');
- for(const addition of ["\nimport {validateTaskReferences} from './record-validation.js';",'validateTaskReferences(result.state.records);','validateTaskReferences(s.records);']){
+ for(const addition of ["\nimport {validateTransferInbox} from './transfer.js';","  if(result?.scope==='text'||result?.missingAudio>0)return false;\n","validateTransferInbox(result.state.transfers);","validateTransferInbox(s.transfers);","\nimport {validateTaskReferences} from './record-validation.js';",'validateTaskReferences(result.state.records);','validateTaskReferences(s.records);']){
   assert.equal(store.split(addition).length,2,'Exactly one approved restore guard: '+addition);
   store=store.replace(addition,'');
  }

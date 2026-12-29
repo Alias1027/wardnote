@@ -1,8 +1,12 @@
 # Android 脱机预览版使用说明 / Android offline preview guide
 
-当前整体预发布 / Current combined pre-release: **Web 0.6.17 UI r1 / Android 0.1.6-preview** · 2026-11-06 · [v0.6.17-preview.1](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.1). [本轮改动与边界 / Changes and limitations](../browser-pwa/docs/REASONING-UPDATE.md)。
+[Offline APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-android-0.1.8-preview.apk) · [Connect APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/wardnote-connect-android-0.1.8-preview.apk) · [Connect 使用说明 / Connect guide](../android-connect/README.md)
 
-本次下载 / Release downloads **Web 0.6.17 UI r1 / Android 0.1.6-preview**：[APK](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.1/wardnote-android-0.1.6-preview.apk) · [Release](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.1) · [SHA256SUMS](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.1/SHA256SUMS.txt)。旧附件保持原字节 / Historical assets remain unchanged.
+首次脱机使用请选择 Offline。Connect 是独立客户端，需部署可信 HTTPS 站点，无自动迁移。 / Choose Offline for an offline first launch. Connect requires a trusted HTTPS deployment and does not migrate local data.
+
+当前整体预发布 / Current combined pre-release: **Web 0.6.17 UI r7 / Android 0.1.8-preview** · 2026-12-29 · [v0.6.17-preview.3](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.3). [本轮改动与边界 / Changes and limitations](../browser-pwa/docs/CONTINUITY.md)。
+
+[Release](https://github.com/Alias1027/wardnote/releases/tag/v0.6.17-preview.3) · [SHA256SUMS](https://github.com/Alias1027/wardnote/releases/download/v0.6.17-preview.3/SHA256SUMS.txt)。旧附件保持原字节 / Historical assets remain unchanged.
 
 历史基线 / Historical baseline: Android **0.1.2-preview / r1** · Web **0.6.15 UI r1** · 发布 / Published 2026-10-24；[原始 r1 发布及附件 / Original r1 release and assets](https://github.com/Alias1027/wardnote/releases/tag/android-v0.1.2-preview) 保留 / preserved.
 

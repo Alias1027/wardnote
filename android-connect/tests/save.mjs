@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const read=name=>fs.readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const main=read('src/MainActivity.java'), manifest=read('AndroidManifest.xml');
+assert.equal(manifest.match(/<uses-permission/g)?.length,1);
+assert.match(manifest,/android.permission.INTERNET/);
+for(const needed of ['handler.cancel()','setAllowFileAccess(false)','setAllowContentAccess(false)','setAcceptThirdPartyCookies(w,false)','setBlockNetworkLoads(true)','navigator.locks','window.indexedDB','navigator.cookieEnabled','ServiceWorkerClient','MIXED_CONTENT_NEVER_ALLOW','FLAG_SECURE'])assert.ok(main.includes(needed),needed);
+assert.doesNotMatch(main,/addJavascriptInterface|handler\.proceed\(|getIntent\(|startService\(/);
+const translations=read('src/Copy.java').match(/^\s+\{".+?"\},?$/gm);
+assert.equal(translations.length,14);
+for(const row of translations)assert.equal(row.split('","').length,8);
+let receive;
+const window={addEventListener:(type,f)=>{assert.equal(type,'message');receive=f},removeEventListener:()=>{}};
+const ctx={window,Blob,btoa,setTimeout,clearTimeout};
+vm.runInNewContext(read('assets/save.js'),ctx);
+const chunks=[];
+let open='',fail=false;
+const port={postMessage(msg){
+ if(msg.startsWith('open:'))open=msg;
+ if(msg.startsWith('data:'))chunks.push(Buffer.from(msg.slice(5),'base64'));
+ if(msg==='cancel')return;
+ queueMicrotask(()=>port.onmessage({data:fail?'error':msg.startsWith('open:')?'ready':msg==='finish'?'verified':'next'}));
+}};
+receive({source:{},ports:[port],data:'wardnote-save-v1'});assert.equal(window.WardNoteSecureSave,undefined);
+receive({source:null,ports:[port],data:'wardnote-save-v1'});
+const input=Buffer.alloc(66000,17);
+const {save}=window.WardNoteSecureSave;
+await save(new Blob([input]),'ward-1.wnx');assert.equal(open,'open:66000:ward-1.wnx');
+assert.equal(chunks.length,3);assert.deepEqual(Buffer.concat(chunks),input);
+await assert.rejects(save(new Blob([input]),'../x.wnx'));
+await assert.rejects(save(new Blob([input]),'file.apk'));
+fail=true;await assert.rejects(save(new Blob([input]),'part.wnmanifest'));
+fail=false;await save(new Blob([input]),'part.wnpart');
+console.log('8 languages, native guards, message origin, chunk round trip, invalid files, cancel and retry passed.');
+

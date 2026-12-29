@@ -203,3 +203,13 @@ Bound sign-in avoids redundant state rewrites. The census uses a per-render inde
 本机候选版沿用 r5 的数据读写与表单逻辑。区分桌面表格、平板抽屉导航与窄屏按床位排列的患者清单。复苏、过敏、防护信息移到摘要之前。工作台搜索支持无匹配提示，保留八种语言与离线界面。Android 版使用递增的安装版本号 8。正式下载仍指向历史发布。桌面浏览器仿真不能代替真机和临床验证。
 
 The local interface preview keeps the r5 data model and separates screen layout from print styles. The responsive census uses the same records and search controls on all devices. Existing public release files remain unchanged.
+
+## 2026-12-29 · Local continuity r7 / Android 0.1.8-preview
+
+Preserved r6, existing releases, device databases and paper templates. Added explicit visit groups, unassessed status, transfer drafts and replies, encrypted visit files and full/text backup choices. Added optional, separate ward handoffs, a manual case-library file adapter and an inert read-only institutional contract. No real-time collaborative editing, formal orders or automated upload. Android Offline retains the existing identity. Separate Connect sources accompany the delivery. Tests use synthetic records. Physical devices, clinical workflows and real hospital authentication remain unverified. No GitHub push.
+
+## 2026-12-29 · v0.6.17-preview.3
+
+合入 UI r7 和 Android 0.1.8-preview。保留原有离线应用标识与无联网权限设计，新增独立的 Connect 客户端及按需部署的病区服务。择一下载 Android 安装包。既有版本和 V007 原件保留。正式医嘱、机构身份接入、真机与临床应用均不在本次验证范围内。
+
+The combined source now includes Connect. The release uses a single checksum list for both APKs, Windows, the static PWA and the combined source. [Scope, downloads and verification](../docs/RELEASE-v0.6.17-preview.3.md).

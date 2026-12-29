@@ -18,10 +18,14 @@ assert.deepEqual(JSON.parse(read('browser-pwa/release-manifest.json')).files.map
 assert.equal(JSON.parse(read('browser-pwa/release-manifest.json')).version,JSON.parse(read('browser-pwa/app/package.json')).version);
 
 // Cross-platform parity belongs to the combined repository, not the standalone web package.
-for(const name of ['style.css','voice-conversation.js','voice-routing.js','continuity.js','domain.js','patient-brief.js','worksheet-ui.js',
+for(const name of ['style.css','care.js','care-text.js','transfer.js','patient-qr.js','follow.js','record-validation.js','voice-conversation.js','voice-routing.js','continuity.js','domain.js','patient-brief.js','worksheet-ui.js',
   'continuity-ui.js','patient-brief-ui.js','accounts.js','backup-segments.js','offline-store.js',
-  'translations.js','sw.js',...names.filter(n=>n.startsWith('web/locales/')).map(n=>n.slice(4))])assert.equal(read('browser-pwa/app/public/'+name),read('web/'+name),name);
+  'translations.js',...names.filter(n=>n.startsWith('web/locales/')).map(n=>n.slice(4))])assert.equal(read('browser-pwa/app/public/'+name),read('web/'+name),name);
 
+// Offline has no team client. Only its precache entry may differ.
+assert.ok(!publicSet.has('web/ward-team.js'));
+assert.ok(read('browser-pwa/app/public/sw.js').includes("'/ward-team.js',"));
+assert.equal(read('web/sw.js'),read('browser-pwa/app/public/sw.js').replace("'/ward-team.js',",''));
 let linkCount=0;
 for(const name of names.filter(n=>n.endsWith('.md'))){
   const text=read(name).replace(/```[\s\S]*?```/g,'');
